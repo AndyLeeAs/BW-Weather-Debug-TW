@@ -71,4 +71,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" out/BW-Weather.apk --title "BW Weather $GITHUB_REF_NAME" --generate-notes
+        run: |
+          # 標題「BW Weather 0.2」；說明用 release-notes/<標籤>.md，沒寫就用 GitHub 自動產生的
+          N="release-notes/$GITHUB_REF_NAME.md"
+          if [ -f "$N" ]; then NOTES="--notes-file $N"; else NOTES="--generate-notes"; fi
+          gh release create "$GITHUB_REF_NAME" out/BW-Weather.apk --title "BW Weather ${GITHUB_REF_NAME#v}" $NOTES
