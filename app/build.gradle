@@ -6,6 +6,7 @@ plugins {
 // 簽章金鑰不放在 repo 裡：CI 從 GitHub Secrets 解出來，用環境變數傳進來。
 // 沒有設定時退回 Android 的 debug 金鑰 (每台電腦不同，裝新版前要先移除舊版)。
 def ks = System.getenv('BW_KEYSTORE')
+def useKey = ks != null && new File(ks).exists()
 
 android {
     namespace 'io.github.andyleeas.bwweather'
@@ -20,7 +21,7 @@ android {
     }
 
     signingConfigs {
-        if (ks != null && file(ks).exists()) {
+        if (useKey) {
             release {
                 storeFile file(ks)
                 storePassword System.getenv('BW_KEYSTORE_PASSWORD')
@@ -37,7 +38,7 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            signingConfig (ks != null && file(ks).exists()) ? signingConfigs.release : signingConfigs.debug
+            signingConfig useKey ? signingConfigs.release : signingConfigs.debug
         }
     }
 
