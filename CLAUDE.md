@@ -1,0 +1,13 @@
+# CLAUDE.md：BW-Weather-Debug-TW
+
+公開 repo。台灣天氣 App「BW Weather」，Android 4.1 (API 16) 以上。
+
+- **程式的正本在私人 repo `AndyLeeAs/Android-4.1-EVO` 的 `weather/` 模組**，這裡是它的單獨版。要改天氣功能，先在 EVO 改，再把 `weather/` 同步過來；這裡只放和單獨出 App 有關的東西。
+- 和 EVO `weather/` 刻意不同的地方 (同步時保留)：
+  - `Net.UA` 指向這個公開 repo。
+  - `tools/TlsTest.java` 拿掉了 EVO 桌面複本 (`TlsApp`) 的測試；`tools/tls-test.sh` 只測 `weather/`。
+- `app/` 是外殼：applicationId `io.github.andyleeas.bwweather`、名稱 `BW Weather` (`app/src/main/res/values/strings.xml` 蓋掉模組的 `wx_app_name`)。
+- **簽章金鑰不能進 repo** (公開)：CI 從 Secrets 解出 `BW_KEYSTORE_B64` (base64 的 .jks)、`BW_KEYSTORE_PASSWORD`；沒有就用 runner 的 debug 金鑰並出警告。
+- 發布：push 一個 `v*` 標籤，CI 會建好 APK 並發到 Releases。改版時記得加 `app/build.gradle` 的 `versionCode`。
+- README 是寫給使用者的，不要放開發討論；開發相關寫在這裡。
+- 規則同 EVO：純 Java、零依賴、API 16 以後的方法要加 `SDK_INT` 守衛 (CI 的 Lint NewApi 會擋)、介面英文、程式註解與 commit 用繁體中文。commit 直接推 `main`，等 Actions 成功才回報。

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 4.1～4.4：Holo。純黑底；狀態列用 windowFullscreen 藏起來 (4.1～4.3 沒有沉浸模式，
+         導覽列藏了第一下觸控只會把它叫出來，所以導覽列不藏，同 EVO 桌面)。
+         5.0 以上用 values-v21 的 Material 版 (同 BS)。 -->
+    <style name="WxTheme" parent="android:Theme.Holo.NoActionBar">
+        <item name="android:windowBackground">@color/wx_black</item>
+        <item name="android:colorBackground">@color/wx_black</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:textColorPrimary">@color/wx_white</item>
+        <item name="android:textColorSecondary">@color/wx_sec</item>
+        <item name="android:textColorHint">@color/wx_ter</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Activity</item>
+    </style>
+</resources>

@@ -1,0 +1,14 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+__pycache__/
+
+# 簽章金鑰絕對不要進 repo
+*.jks
+*.keystore
+*.p12
+out/

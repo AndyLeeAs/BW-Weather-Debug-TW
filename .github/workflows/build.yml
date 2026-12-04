@@ -1,0 +1,74 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: TLS tests (no Android needed)
+        run: sh tools/tls-test.sh
+
+      - name: Widget layout check
+        run: python3 weather/tools/check_widget_layouts.py
+
+      - name: Signing key (from repository secrets, if set)
+        env:
+          KS_B64: ${{ secrets.BW_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/bw.jks"
+            echo "BW_KEYSTORE=$RUNNER_TEMP/bw.jks" >> "$GITHUB_ENV"
+            echo "Signing with the release key"
+          else
+            echo "::warning::BW_KEYSTORE_B64 is not set; signing with a throwaway debug key"
+          fi
+
+      - name: Build release APK
+        env:
+          BW_KEYSTORE_PASSWORD: ${{ secrets.BW_KEYSTORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleRelease
+          mkdir -p out
+          cp app/build/outputs/apk/release/*.apk out/BW-Weather.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/aapt2" dump badging out/BW-Weather.apk | grep -E "^package:|^application-label:|^sdkVersion|^targetSdkVersion"
+          "$BT/apksigner" verify --print-certs out/BW-Weather.apk | head -3
+          sha256sum out/BW-Weather.apk
+
+      # minSdk 16：用到 API 16 以後才有的方法、又沒有 SDK_INT 守衛，就在這裡擋下來
+      - name: API 16 compatibility (Lint NewApi)
+        run: |
+          ./gradlew --no-daemon :weather:lintDebug
+          R=weather/build/reports/lint-results-debug.xml
+          if grep -q 'id="NewApi"' "$R"; then
+            grep -B1 -A8 'id="NewApi"' "$R" | grep -E 'message=|file=|line='
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BW-Weather-apk
+          path: out/BW-Weather.apk
+
+      - name: Publish release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" out/BW-Weather.apk --title "BW Weather $GITHUB_REF_NAME" --generate-notes

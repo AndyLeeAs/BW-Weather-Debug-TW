@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 天氣 (library，BS 天氣二代降到 4.1)：所有元件都在 :wx 行程。
+     Application 由外殼決定：EVO 桌面是 evo.App (在 :wx 行程呼叫 wx.App.init)，單獨版 (app-weather) 直接用 wx.App。 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 只用基地台／Wi-Fi 定位與「被動」定位（借用其他 App 的定位結果），程式裡從不開 GPS。
+         Android 5 的 PASSIVE_PROVIDER 需要 FINE 權限，所以兩個都要宣告。 -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- 5.0+：JobScheduler 的排程在重開機後保留（setPersisted）；4.x：開機後重排 AlarmManager -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 4.x 的 AlarmSync：同步時拿 CPU 鎖、判斷有沒有網路 (5.0+ 由 JobScheduler 處理) -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.location.network" android:required="false" />
+
+    <application
+        android:hardwareAccelerated="true"
+        android:supportsRtl="false">
+
+        <!-- taskAffinity：在 EVO 裡和桌面是同一個套件，不分開的話天氣會被疊進桌面的 task，
+             按 Home 時跟著被清掉、最近使用的 App 也看不到。單獨版不受影響。 -->
+        <activity
+            android:name=".MainActivity"
+            android:process=":wx"
+            android:taskAffinity="${applicationId}.wx"
+            android:theme="@style/WxTheme"
+            android:label="@string/wx_app_name"
+            android:icon="@mipmap/wx_ic_launcher"
+            android:roundIcon="@mipmap/wx_ic_launcher_round"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize|uiMode"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- EVO 桌面 (和 BS 完整版) 用這個 action 打開同一顆 App 裡的天氣 -->
+            <intent-filter>
+                <action android:name="io.github.andyleeas.wx.OPEN" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".SettingsActivity"
+            android:process=":wx"
+            android:theme="@style/WxTheme"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
+        <activity
+            android:name=".DetailActivity"
+            android:process=":wx"
+            android:theme="@style/WxTheme"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".PlaceActivity"
+            android:process=":wx"
+            android:theme="@style/WxTheme"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
+        <!-- 5.0 以上：JobScheduler -->
+        <service
+            android:name=".SyncService"
+            android:process=":wx"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- 4.1～4.4：AlarmManager 排程 (見 AlarmSync)。5.0 以上用不到，但開機時也只是確認 JobScheduler 已排 -->
+        <receiver
+            android:name=".AlarmSync"
+            android:process=":wx"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="io.github.andyleeas.wx.SYNC" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".AlarmSync$Worker"
+            android:process=":wx"
+            android:exported="false" />
+
+        <!-- 平常關著 (enabled=false)；有欠的同步時才打開，網路回來就補做 -->
+        <receiver
+            android:name=".AlarmSync$NetReceiver"
+            android:process=":wx"
+            android:enabled="false"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.net.conn.CONNECTIVITY_CHANGE" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".LocReceiver"
+            android:process=":wx"
+            android:exported="false" />
+
+        <!-- 唯讀天氣快照，給 EVO 桌面的主頁讀取 (authority＝外殼的 applicationId + .now) -->
+        <provider
+            android:name=".WxProvider"
+            android:process=":wx"
+            android:authorities="${applicationId}.now"
+            android:exported="true" />
+
+        <receiver
+            android:name=".WidgetProvider"
+            android:process=":wx"
+            android:exported="false"
+            android:label="@string/wx_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info" />
+        </receiver>
+    </application>
+</manifest>

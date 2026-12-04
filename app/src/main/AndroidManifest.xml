@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 元件全部來自 weather 模組，這裡只決定 <application>。 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:name="io.github.andyleeas.wx.App"
+        android:allowBackup="false"
+        android:hardwareAccelerated="true"
+        android:icon="@mipmap/wx_ic_launcher"
+        android:roundIcon="@mipmap/wx_ic_launcher_round"
+        android:label="@string/wx_app_name"
+        android:supportsRtl="false"
+        android:theme="@style/WxTheme" />
+</manifest>

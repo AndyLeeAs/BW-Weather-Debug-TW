@@ -1,0 +1,72 @@
+// BW Weather：把 weather 模組包成一顆 APK。程式全部在 weather/，這裡只決定 applicationId、名稱、簽章。
+plugins {
+    id 'com.android.application'
+}
+
+// 簽章金鑰不放在 repo 裡：CI 從 GitHub Secrets 解出來，用環境變數傳進來。
+// 沒有設定時退回 Android 的 debug 金鑰 (每台電腦不同，裝新版前要先移除舊版)。
+def ks = System.getenv('BW_KEYSTORE')
+
+android {
+    namespace 'io.github.andyleeas.bwweather'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'io.github.andyleeas.bwweather'
+        minSdk 16          // Android 4.1
+        targetSdk 34
+        versionCode 1
+        versionName '0.1'
+    }
+
+    signingConfigs {
+        release {
+            if (ks != null && file(ks).exists()) {
+                storeFile file(ks)
+                storePassword System.getenv('BW_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('BW_KEY_ALIAS') ?: 'bwweather'
+                keyPassword System.getenv('BW_KEY_PASSWORD') ?: System.getenv('BW_KEYSTORE_PASSWORD')
+            } else {
+                def dbg = signingConfigs.debug
+                storeFile dbg.storeFile
+                storePassword dbg.storePassword
+                keyAlias dbg.keyAlias
+                keyPassword dbg.keyPassword
+            }
+            enableV1Signing true     // Android 4.1 只認 v1
+            enableV2Signing true
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    buildFeatures {
+        buildConfig false
+    }
+
+    dependenciesInfo {
+        includeInApk false
+        includeInBundle false
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation project(':weather')
+}

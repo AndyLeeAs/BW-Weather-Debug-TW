@@ -1,0 +1,846 @@
+package io.github.andyleeas.wx;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
+import android.view.Gravity;
+import android.graphics.Rect;
+import android.view.MotionEvent;
+import android.view.VelocityTracker;
+import android.view.ViewConfiguration;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * 單一頁面、全自繪、純黑底。沒有動態背景，畫面只在資料變更或雷達播放時重畫。
+ * 雷達、一週、資料來源可以收折（狀態會記住）；多行的小灰字預設只顯示一行，點一下展開。
+ */
+public final class MainActivity extends BaseActivity implements Repo.Listener {
+    private TextView place, status, hourSrc, radarSrc, dailySrc, sources;
+    private PageBars dots;
+    private BackPull backPull;
+    // 下拉重新整理 (DESIGN.md 6.7)
+    private ScrollView scroll;
+    private PullRefresh pullView;
+    private float pull, pullStart;
+    private boolean pulling, pullArmed, pullBusy;
+    private int pullSyncs;
+    private String pullMsg;
+    private android.animation.ValueAnimator pullAnim;
+    private boolean pullingBack;
+    private LinearLayout content;
+    private HorizontalScrollView hourScroll;
+    private VelocityTracker vt;
+    private float sx, sy;
+    private boolean downInHourly, switching, dragging, vertical;
+    private boolean hourAtLeft, hourAtRight;   // 按下時 24 小時條是否已在最左／最右端
+    private final Rect hit = new Rect();
+    private HeroView hero;
+    private HourlyView hourly;
+    private RadarView radar;
+    private DailyView daily;
+    private Sec secRadar;
+    private final Handler h = new Handler();
+    private final ExecutorService radarIo = Executors.newSingleThreadExecutor(Repo.lowPrio());
+    private long radarAt;              // 上次載入完整雷達影格
+    private double radarLat = Double.NaN, radarLon;
+    private long castAt;               // 上次只做降雨外推（雷達收起時）
+    private double castLat = Double.NaN, castLon;
+    private boolean radarLoading;
+    private final HashSet<TextView> unfolded = new HashSet<>();
+
+    /** 可收折的段落：標題列（右側 ＋／－）＋ 內容容器（來源小字與本體），收折時整個容器做高度動畫。 */
+    private final class Sec {
+        final String key;
+        final Fold.Sign sign;
+        final LinearLayout body;
+        boolean open;
+        Runnable onChange;
+
+        Sec(String key, Fold.Sign sign, LinearLayout body, boolean open) {
+            this.key = key;
+            this.sign = sign;
+            this.body = body;
+            this.open = open;
+            Fold.set(body, open);
+        }
+
+        void add(View v) { body.addView(v); }
+
+        void toggle() {
+            open = !open;
+            Prefs.put("open_" + key, open);
+            if (sign != null) sign.set(open, true);
+            Fold.animate(body, open);
+            if (onChange != null) onChange.run();
+        }
+    }
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        Ui.theme(this);   // EVO 目前固定深色 (保留呼叫，之後加淺色時用)
+        ScrollView sv = new ScrollView(this);
+        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        sv.setVerticalScrollBarEnabled(false);
+        // 12-02 捲動順暢：邊緣淡出在 4.x 每格都要開離屏圖層，關掉；捲動中記下時間，更新結果等停下來才貼 (見 onWx)
+        sv.setVerticalFadingEdgeEnabled(false);
+        sv.getViewTreeObserver().addOnScrollChangedListener(new android.view.ViewTreeObserver.OnScrollChangedListener() {
+            @Override public void onScrollChanged() { lastScrollAt = android.os.SystemClock.uptimeMillis(); }
+        });
+        sv.setFillViewport(true);
+        final LinearLayout col = new LinearLayout(this);
+        content = col;
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(0, Ui.dp(10), 0, Ui.dp(40));
+        sv.addView(col);
+
+        // 標題列：地名（點一下換地點）／更新時間（只顯示；重新整理只靠下拉）／設定
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(Ui.dp(20), Ui.dp(8), Ui.dp(8), Ui.dp(8));
+        LinearLayout hl = new LinearLayout(this);
+        hl.setOrientation(LinearLayout.VERTICAL);
+        // 地名與「更換」緊貼在一起；地名太長時截斷，不把「更換」擠到右邊
+        LinearLayout pr = new LinearLayout(this);
+        pr.setOrientation(LinearLayout.HORIZONTAL);
+        pr.setGravity(Gravity.BOTTOM);
+        place = Ui.tv(this, 22, Ui.WHITE, Ui.medium);
+        place.setSingleLine(true);
+        place.setEllipsize(TextUtils.TruncateAt.END);
+        place.setMaxWidth(Ui.screenW - Ui.dp(170));
+        pr.addView(place);
+        TextView change = Ui.tv(this, 12, Ui.TER, Ui.regular);
+        change.setText("Change");
+        change.setPadding(Ui.dp(10), 0, Ui.dp(10), Ui.dp(3));
+        pr.addView(change);
+        pr.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                startActivityForResult(new Intent(MainActivity.this, PlaceActivity.class), PlaceActivity.REQ);
+            }
+        });
+        hl.addView(pr, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        status = Ui.tv(this, 12, Ui.TER, Ui.regular);
+        status.setPadding(0, Ui.dp(8), 0, Ui.dp(4));
+        status.setSingleLine(true);
+        status.setEllipsize(TextUtils.TruncateAt.END);
+        hl.addView(status);
+        head.addView(hl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView set = Ui.tv(this, 15, Ui.SEC, Ui.regular);
+        set.setText("Settings");
+        set.setPadding(Ui.dp(14), Ui.dp(12), Ui.dp(14), Ui.dp(12));
+        set.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { startActivity(new Intent(MainActivity.this, SettingsActivity.class)); }
+        });
+        head.addView(set);
+        col.addView(head);
+
+        // 常用地點頁碼（和 Start 同款細橫條），左右滑動切換；沒有常用地點時不顯示
+        // 細橫條在 24dp 高的中央，下方再留 8dp：上 (更新時間) 下 (氣溫數字頂端) 各約 24dp，不貼著下面的資訊
+        dots = new PageBars(this);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dlp.bottomMargin = Ui.dp(8);
+        col.addView(dots, dlp);
+
+        hero = new HeroView(this);
+        hero.setOnCell(new HeroView.OnCell() {
+            @Override public void onCell(int i) {
+                startActivity(new Intent(MainActivity.this, DetailActivity.class).putExtra(DetailActivity.EXTRA, i));
+            }
+        });
+        col.addView(hero);
+
+        // 24 小時：不收折，只把三行來源收成一行
+        Sec sh = section(col, "24 hours", null, true);
+        hourSrc = srcText(sh);
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hourScroll = hs;
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        hs.setHorizontalFadingEdgeEnabled(false);
+        hourly = new HourlyView(this);
+        hs.addView(hourly);
+        sh.add(hs);
+
+        Sec sd = section(col, "7 days", "daily", true);
+        dailySrc = srcText(sd);
+        daily = new DailyView(this);
+        sd.add(daily);
+
+        // 雷達實用度較低，放在一週下面
+        secRadar = section(col, "Radar", "radar", true);
+        radarSrc = srcText(secRadar);
+        radar = new RadarView(this);
+        secRadar.add(radar);
+        secRadar.onChange = new Runnable() {
+            @Override public void run() {
+                if (secRadar.open) { if (needRadar()) loadRadar(); else radar.play(); }
+                else radar.stop();
+            }
+        };
+
+        Sec ss = section(col, "Sources", "sources", false);
+        sources = Ui.tv(this, 12, Ui.TER, Ui.regular);
+        sources.setLineSpacing(Ui.dp(5), 1f);
+        sources.setPadding(Ui.dp(20), Ui.dp(4), Ui.dp(20), 0);
+        ss.add(sources);
+
+        // 外層疊一層「<」：在第一頁繼續往右拉時顯示，拉夠放開就返回（回到 Launcher）
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.setBackgroundColor(Ui.BLACK); // 下拉時內容往下移，露出來的地方也是黑的
+        getWindow().setBackgroundDrawable(null);   // 12-02：root 已經畫黑底，視窗背景再畫一次是白費 (4.x 的 GPU 填色很吃力)
+        root.addView(sv);
+        scroll = sv;
+        pullView = new PullRefresh(this);
+        root.addView(pullView, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(120)));
+        backPull = new BackPull(this);
+        root.addView(backPull, new android.widget.FrameLayout.LayoutParams(Ui.dp(96), ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+        // 移除視窗底色，只由最外層畫一次黑底（避免同一塊像素被填兩次）
+        getWindow().setBackgroundDrawable(null);
+
+        paintDots();
+        Repo.addListener(this);
+        if (Repo.current != null) onWx(Repo.current); else Repo.loadCachedAsync();
+        Jobs.ensurePeriodic(this);
+        askPermissions();
+    }
+
+    /** key 為 null 表示不可收折。 */
+    private Sec section(LinearLayout col, String title, String key, boolean defOpen) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Ui.dp(20), Ui.dp(26), Ui.dp(20), Ui.dp(6));
+        TextView t = Ui.tv(this, 13, Ui.WHITE, Ui.medium);
+        t.setText(title);
+        Ui.spacing(t, 0.04f);
+        row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        boolean open = key == null || Prefs.bool("open_" + key, defOpen);
+        Fold.Sign sign = null;
+        if (key != null) {
+            sign = new Fold.Sign(this, open);
+            row.addView(sign, new LinearLayout.LayoutParams(Ui.dp(28), Ui.dp(28)));
+        }
+        col.addView(row);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        col.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        final Sec s = new Sec(key, sign, body, open);
+        if (key != null) {
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { s.toggle(); }
+            });
+        }
+        return s;
+    }
+
+    /** 段落下方的來源小字：多行時只顯示第一行＋「… 展開」，點一下平滑展開，再點「收合」。 */
+    private TextView srcText(Sec sec) {
+        final TextView s = Ui.tv(this, 11, Ui.TER, Ui.regular);
+        s.setLineSpacing(Ui.dp(3), 1f);
+        s.setPadding(Ui.dp(20), 0, Ui.dp(20), Ui.dp(12));
+        s.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                String full = (String) s.getTag();
+                if (full == null || full.indexOf('\n') < 0) return;
+                Fold.text(s, new Runnable() {
+                    @Override public void run() {
+                        if (!unfolded.remove(s)) unfolded.add(s);
+                        applyFold(s);
+                    }
+                });
+            }
+        });
+        sec.add(s);
+        return s;
+    }
+
+    private void setFold(TextView t, String full) {
+        if (full != null && full.equals(t.getTag())) return;   // 12-02：沒變就不重設 (每次更新都會呼叫三次)
+        t.setTag(full);
+        applyFold(t);
+    }
+
+    private void applyFold(TextView t) {
+        String full = (String) t.getTag();
+        if (full == null) full = "";
+        int nl = full.indexOf('\n');
+        if (nl < 0) {
+            t.setSingleLine(true);
+            t.setEllipsize(TextUtils.TruncateAt.END);
+            t.setText(full);
+            return;
+        }
+        boolean open = unfolded.contains(t);
+        String body = open ? full : full.substring(0, nl);
+        String tail = open ? "   Less" : "  … More";
+        SpannableString sp = new SpannableString(body + tail);
+        // 「展開／收合」用比小灰字亮一階的顏色，看得出可以點
+        sp.setSpan(new ForegroundColorSpan(Ui.SEC), body.length(), sp.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        // 收起時單行、從中間省略，確保「… 展開」永遠看得到
+        t.setSingleLine(!open);
+        t.setEllipsize(open ? null : TextUtils.TruncateAt.MIDDLE);
+        t.setText(sp);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Wx w = Repo.current;
+        // 超過 30 分鐘才更新 (EVO 2026-12-01 使用者要減少自動更新；原本 15 分鐘)
+        boolean stale = w == null || !w.hasData() || Fmt.nowSec() - Repo.syncAt() > 30 * 60;
+        if (stale && !Repo.busy) refresh(false);
+        else if (System.currentTimeMillis() - locatedAt > 60 * 1000L) locate(false);   // 資料還新，但人可能換了地方
+        if (needRadar()) loadRadar();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        radar.stop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        Repo.removeListener(this);
+        radarIo.shutdownNow();
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        if (req == PlaceActivity.REQ && res == RESULT_OK) placeChanged();
+        paintDots(); // 在地點頁裡可能增刪了常用
+    }
+
+    /** 換了地點：先秀該地點的快取，再依新鮮度更新；雷達重抓。 */
+    private void placeChanged() {
+        radarAt = castAt = 0;
+        radarLat = castLat = Double.NaN;
+        Repo.loadCachedAsync();
+        refresh(false);
+        loadRadar();
+        paintDots();
+    }
+
+    /** 換頁滑進來以後才做的事 (畫面已經填好；動畫中不要再重填畫面、不要連網路，免得卡)。 */
+    private void afterTurn() {
+        radarAt = castAt = 0;
+        radarLat = castLat = Double.NaN;
+        refresh(false);
+        loadRadar();
+        paintDots();
+    }
+
+    /** 隔壁兩頁的資料先在背景做好，換頁時直接顯示。 */
+    private String prefetchedFor;
+
+    private void prefetchNeighbors(Wx w) {
+        if (w.key == null || w.key.equals(prefetchedFor)) return;
+        prefetchedFor = w.key;
+        ArrayList<Places.P> favs = Places.favs();
+        if (favs.isEmpty()) return;
+        int cur = Places.page(favs);
+        if (cur < 0) return;
+        double[] la = new double[2], lo = new double[2];
+        int n = 0;
+        for (int d = -1; d <= 1; d += 2) {
+            int p = cur + d;
+            if (p < 0 || p > favs.size()) continue;
+            double a, b;
+            if (p == 0) {
+                a = Prefs.dbl("autoLat", Double.NaN);
+                b = Prefs.dbl("autoLon", Double.NaN);
+                if (Double.isNaN(a)) continue;
+            } else {
+                a = favs.get(p - 1).lat;
+                b = favs.get(p - 1).lon;
+            }
+            la[n] = a;
+            lo[n] = b;
+            n++;
+        }
+        if (n > 0) Repo.prefetch(java.util.Arrays.copyOf(la, n), java.util.Arrays.copyOf(lo, n));
+    }
+
+    /**
+     * 拖動、換頁動畫時用硬體圖層 (4.x 的透明度動畫不然每格都要開離屏圖層，很卡)。
+     * 12-02 修：圖層、平移、透明度都放在 ScrollView (一個螢幕大)，不是裡面整頁長的 content：
+     * content 有好幾個螢幕高，超過 4.x 貼圖的最大尺寸，圖層建不起來就整個不畫 → 一拖就全黑直到放開 (使用者回報)。
+     */
+    private void layer(boolean on) {
+        int t = on ? View.LAYER_TYPE_HARDWARE : View.LAYER_TYPE_NONE;
+        if (scroll.getLayerType() != t) scroll.setLayerType(t, null);
+    }
+
+    // ------------------------------------------------------------------ 左右滑動換地點（跟手）
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                touching = true;
+                sx = e.getRawX();
+                sy = e.getRawY();
+                dragging = vertical = pulling = false;
+                // 從 24 小時那條（本身可左右捲）開始的手勢不拿來換頁
+                downInHourly = hourScroll.getGlobalVisibleRect(hit) && hit.contains((int) sx, (int) sy);
+                // 條已經在最左邊還往右滑 (或在最右邊還往左滑)＝它捲不動了，這時手勢要給換頁／返回用
+                hourAtLeft = !hourScroll.canScrollHorizontally(-1);
+                hourAtRight = !hourScroll.canScrollHorizontally(1);
+                if (vt == null) vt = VelocityTracker.obtain(); else vt.clear();
+                vt.addMovement(e);
+                break;
+            case MotionEvent.ACTION_MOVE: {
+                if (vt != null) vt.addMovement(e);
+                float dx = e.getRawX() - sx, dy = e.getRawY() - sy;
+                int slop = ViewConfiguration.get(this).getScaledTouchSlop();
+                // 捲到最上面時往下拉：下拉重新整理
+                if (!pulling && !dragging && !vertical && !pullBusy && !switching && scroll.getScrollY() == 0
+                        && dy > slop && dy > Math.abs(dx) * 1.5f) {
+                    pulling = true;
+                    pullStart = e.getRawY();
+                    pullMsg = null;
+                    if (pullAnim != null) pullAnim.cancel();
+                    MotionEvent c = MotionEvent.obtain(e);
+                    c.setAction(MotionEvent.ACTION_CANCEL); // 取消已經開始的點擊或捲動
+                    super.dispatchTouchEvent(c);
+                    c.recycle();
+                }
+                if (pulling) {
+                    setPull(rubber(Math.max(0, e.getRawY() - pullStart)));
+                    boolean a = pull >= pullThreshold();
+                    if (a && !pullArmed) content.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                    pullArmed = a;
+                    paintPull();
+                    return true;
+                }
+                boolean hourFree = !downInHourly || (dx > 0 && hourAtLeft) || (dx < 0 && hourAtRight);
+                if (!dragging && !vertical && hourFree && !switching) {
+                    if (Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) vertical = true; // 已經在上下捲，就不換頁
+                    else if (Math.abs(dx) > slop * 1.5f && Math.abs(dx) > Math.abs(dy) * 1.5f) {
+                        dragging = true;
+                        layer(true);
+                        sx += dx > 0 ? slop * 1.5f : -slop * 1.5f; // 從越過門檻那點開始跟手，不會跳一下
+                        MotionEvent c = MotionEvent.obtain(e);
+                        c.setAction(MotionEvent.ACTION_CANCEL); // 讓 ScrollView、四格等子元件放手
+                        super.dispatchTouchEvent(c);
+                        c.recycle();
+                    }
+                }
+                if (dragging) {
+                    float d = e.getRawX() - sx;
+                    pullingBack = d > 0 && !hasPage(-1);
+                    if (pullingBack) {
+                        // 最左頁再往右拉：先無阻力空出一格，之後阻力漸增（橡皮筋）；
+                        // 拉到一格＋40dp 就「上膛」震一下，箭頭也隨拉動程度亮起
+                        float slot = Ui.dpf(56), band = Ui.dpf(64);
+                        float raw = d;
+                        if (raw > slot) d = slot + band * (1f - 1f / (1f + (raw - slot) / band));
+                        boolean was = backPull.armed();
+                        backPull.set(raw / (slot + Ui.dpf(40)), d);
+                        if (!was && backPull.armed()) content.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                    } else if (!hasPage(d < 0 ? 1 : -1)) d *= 0.3f; // 最右頁：阻尼
+                    scroll.setTranslationX(d);
+                    scroll.setAlpha(1f - Math.min(0.6f, Math.abs(d) / Math.max(1, scroll.getWidth())));
+                    dots.setPos(Math.max(0, Places.page(Places.favs())) - d / Math.max(1, scroll.getWidth()));
+                    return true;
+                }
+                break;
+            }
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                touching = false;
+                if (pulling) {
+                    pulling = false;
+                    if (pullArmed && e.getActionMasked() == MotionEvent.ACTION_UP) {
+                        pullArmed = false;
+                        pullBusy = true;
+                        pullSyncs = Repo.syncs;
+                        animPull(Ui.dpf(48), 220);
+                        refresh(true);
+                        h.removeCallbacks(pullGiveUp);
+                        h.postDelayed(pullGiveUp, 25000);
+                    } else {
+                        pullArmed = false;
+                        animPull(0, 260);
+                    }
+                    return true;
+                }
+                if (dragging) {
+                    dragging = false;
+                    float d = scroll.getTranslationX();
+                    float v = 0;
+                    if (vt != null) { vt.addMovement(e); vt.computeCurrentVelocity(1000); v = vt.getXVelocity(); }
+                    int dir = d < 0 ? 1 : -1;
+                    boolean fling = Math.abs(v) > Ui.dpf(400) && Math.signum(v) == Math.signum(d);
+                    if (e.getActionMasked() == MotionEvent.ACTION_UP && hasPage(dir)
+                            && (Math.abs(d) > scroll.getWidth() * 0.25f || fling)) turnPage(dir);
+                    else if (pullingBack && backPull.armed() && e.getActionMasked() == MotionEvent.ACTION_UP) {
+                        backPull.hide();
+                        settle();
+                        onBackPressed(); // 等同按下手機的返回鍵
+                    } else settle();
+                    if (!backPull.armed() || e.getActionMasked() != MotionEvent.ACTION_UP) backPull.hide();
+                    pullingBack = false;
+                    return true;
+                }
+                break;
+        }
+        return super.dispatchTouchEvent(e);
+    }
+
+    // ------------------------------------------------------------------ 下拉重新整理
+    private float pullThreshold() { return Ui.dpf(64); }
+
+    /** 越拉越緊：最多 96dp。 */
+    private float rubber(float d) {
+        float m = Ui.dpf(96);
+        return m * (1f - (float) Math.exp(-d / Ui.dpf(150)));
+    }
+
+    private void setPull(float v) {
+        pull = v;
+        scroll.setTranslationY(v);
+        backPull.setTranslationY(0);
+        paintPull();
+    }
+
+    private void paintPull() { pullView.set(pull, pullThreshold(), pullArmed, pullBusy, pullMsg); }
+
+    private void animPull(float to, long dur) {
+        if (pullAnim != null) pullAnim.cancel();
+        pullAnim = android.animation.ValueAnimator.ofFloat(pull, to);
+        pullAnim.setDuration(dur);
+        pullAnim.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+        pullAnim.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+            @Override public void onAnimationUpdate(android.animation.ValueAnimator a) { setPull((Float) a.getAnimatedValue()); }
+        });
+        pullAnim.start();
+    }
+
+    private final Runnable pullGiveUp = new Runnable() {
+        @Override public void run() { if (pullBusy) finishPull(Repo.current); }
+    };
+
+    /** 更新結束：短暫顯示結果，再收回去。 */
+    private void finishPull(Wx w) {
+        pullBusy = false;
+        h.removeCallbacks(pullGiveUp);
+        boolean failed = w == null || w.error != null;
+        pullMsg = failed ? "Update failed" : "Up to date";
+        if (pull < Ui.dpf(48)) animPull(Ui.dpf(48), 200);
+        paintPull();
+        h.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (pullBusy || pulling) return;
+                animPull(0, 320);
+            }
+        }, failed ? 2000 : 700);
+    }
+
+    private boolean hasPage(int dir) {
+        ArrayList<Places.P> favs = Places.favs();
+        int cur = Math.max(0, Places.page(favs));
+        int next = cur + dir;
+        return !favs.isEmpty() && next >= 0 && next <= favs.size();
+    }
+
+    /** 沒換頁：彈回原位。 */
+    private void settle() {
+        scroll.animate().translationX(0).alpha(1f).setDuration(200).setInterpolator(Fold.curve())
+                .withEndAction(new Runnable() {
+                    @Override public void run() { if (!switching && !dragging) layer(false); }
+                }).start();
+        dots.animateTo(Math.max(0, Places.page(Places.favs())), 200);
+    }
+
+    /** 換頁時等新地點的快取：onWx 收到就滑進來，最多等 SLIDE_WAIT。 */
+    private Runnable slideIn;
+    private static final long SLIDE_WAIT = 400;
+
+    /**
+     * 換頁：順著手勢滑出，換資料，再從另一邊滑進來。
+     * EVO：滑進來的是新地點的快取 (Repo 的快取和網路同步分開，不用等更新)，網路更新在背景做，好了再換上去。
+     */
+    private void turnPage(final int dir) {
+        final ArrayList<Places.P> favs = Places.favs();
+        final int next = Math.max(0, Places.page(favs)) + dir;
+        final float w = scroll.getWidth();
+        switching = true;
+        layer(true);
+        dots.animateTo(next, 420);
+        // 2026-12-01 使用者：「滑了全黑才又突然顯示」→ 從手指放開的位置接著滑出一小段就換 (不滑到底、不等)，
+        // 新頁用先做好的資料 (Repo.peek) 立刻填好，從另一邊減速滑進來；整段約 0.4 秒、不停頓。
+        float from = scroll.getTranslationX();
+        float to = -dir * w * 0.42f;
+        if (dir > 0 ? from < to : from > to) to = from - dir * w * 0.08f;   // 已經拖很遠：再走一點就好
+        long outMs = (long) Math.max(70, Math.min(140, Math.abs(to - from) / Math.max(1f, w) * 420));
+        scroll.animate().translationX(to).alpha(0f).setDuration(outMs)
+                .setInterpolator(new android.view.animation.AccelerateInterpolator(1.2f))
+                .withEndAction(new Runnable() {
+                    @Override public void run() {
+                        if (next == 0) Places.applyAuto(); else Places.apply(favs.get(next - 1));
+                        final Wx ready = Repo.peek();
+                        slideIn = new Runnable() {
+                            @Override public void run() {
+                                if (slideIn != this) return;
+                                slideIn = null;
+                                h.removeCallbacks(this);
+                                scroll.setTranslationX(dir * w * 0.32f);
+                                scroll.animate().translationX(0).alpha(1f).setDuration(300)
+                                        .setInterpolator(new android.view.animation.DecelerateInterpolator(2f))
+                                        .withEndAction(new Runnable() {
+                                            @Override public void run() {
+                                                switching = false;
+                                                layer(false);
+                                                if (ready != null) {
+                                                    Repo.loadCachedAsync();   // 先做好的資料可能是幾分鐘前的：讀一次最新的快取
+                                                    afterTurn();
+                                                }
+                                            }
+                                        }).start();
+                            }
+                        };
+                        if (ready != null) {
+                            Repo.show(ready);                 // 立刻填好 (onWx 會排 slideIn 到下一格)
+                        } else {
+                            h.postDelayed(slideIn, SLIDE_WAIT);   // 沒先做好：讀快取，最多等 SLIDE_WAIT
+                            placeChanged();
+                        }
+                    }
+                }).start();
+    }
+
+    private void paintDots() {
+        ArrayList<Places.P> favs = Places.favs();
+        if (favs.isEmpty()) { dots.setVisibility(View.GONE); return; }
+        dots.setCount(favs.size() + 1);
+        int cur = Places.page(favs);
+        if (!switching) dots.setPos(cur < 0 ? -1f : cur); // 換頁動畫中由動畫負責；手動地點但不在常用裡：沒有一條亮起
+        dots.setVisibility(View.VISIBLE);
+    }
+
+    /** 上次定位的時間 (onResume 1 分鐘內不重複)。 */
+    private long locatedAt;
+
+    /**
+     * 更新：不等定位 (EVO 2026-12-01 使用者要快一點；原本先等定位，最多 20 秒才開始抓)。
+     * 剛好有 2 分鐘內的已知位置就先換上；同時重新定位，換了地方 (2 km) 再更新一次新地點。
+     */
+    private void refresh(final boolean force) {
+        status.setText("Updating…");
+        if (!Prefs.bool("manual", false) && Locator.hasPermission(this)) {
+            android.location.Location r = Locator.recent(this, 2 * 60 * 1000L);
+            if (r != null) {
+                if (Locator.store(r.getLatitude(), r.getLongitude())) Repo.loadCachedAsync();
+                locatedAt = System.currentTimeMillis();
+                Locator.registerPassive(this);
+            } else {
+                locate(force);
+            }
+        }
+        Repo.refreshAsync(force);
+        if (force) { radarAt = castAt = 0; loadRadar(); }
+    }
+
+    /** 重新定位；換了地方 (2 km) 就換成新地點的快取並更新。 */
+    private void locate(final boolean force) {
+        if (Prefs.bool("manual", false) || !Locator.hasPermission(this)) return;
+        locatedAt = System.currentTimeMillis();
+        Locator.request(this, new Locator.Cb() {
+            @Override public void onLocation(double lat, double lon) {
+                Locator.registerPassive(MainActivity.this);
+                if (Prefs.bool("manual", false)) { Locator.store(lat, lon); return; }   // 定位途中換到常用地點
+                if (Locator.store(lat, lon)) {
+                    radarAt = castAt = 0;
+                    radarLat = castLat = Double.NaN;
+                    Repo.loadCachedAsync();
+                    Repo.refreshAsync(force);
+                    loadRadar();
+                }
+            }
+            @Override public void onFail() { }
+        });
+    }
+
+    // ------------------------------------------------------------------ 雷達
+    /** 位置變了或資料超過 10 分鐘才重抓；雷達收起時只看外推的新鮮度。 */
+    private boolean needRadar() {
+        double lat = Prefs.dbl("lat", Repo.DEF_LAT), lon = Prefs.dbl("lon", Repo.DEF_LON);
+        double la = secRadar.open ? radarLat : castLat, lo = secRadar.open ? radarLon : castLon;
+        long at = secRadar.open ? radarAt : castAt;
+        boolean moved = Double.isNaN(la) || Geo.km(lat, lon, la, lo) > 2;
+        return moved || System.currentTimeMillis() - at > 10 * 60 * 1000L;
+    }
+
+    /**
+     * 雷達展開：抓近 1 小時 7 張影格並做成灰階圖。
+     * 雷達收起：只抓最後 2 張算「會不會下雨」，不解碼底圖、不做點陣圖。
+     */
+    private void loadRadar() {
+        if (radarLoading) return;
+        radarLoading = true;
+        final boolean full = secRadar.open;
+        final double lat = Prefs.dbl("lat", Repo.DEF_LAT), lon = Prefs.dbl("lon", Repo.DEF_LON);
+        if (full) radar.setMessage("Loading…");
+        radarIo.execute(new Runnable() {
+            @Override public void run() {
+                Bitmap base = null;
+                Bitmap[] fr = null;
+                Radar.Frames f = null;
+                String err = null;
+                try {
+                    f = Radar.load(lat, lon, full ? 7 : 2);
+                    Nowcaster.save(Radar.nowcast(f), lat, lon);
+                    if (full) {
+                        base = Radar.basemap(f);
+                        fr = new Bitmap[f.e.length];
+                        for (int i = 0; i < fr.length; i++) fr[i] = Radar.alphaBitmap(f.e[i]);
+                    }
+                } catch (Throwable e) {
+                    err = "Couldn't load";
+                }
+                final Bitmap fb = base;
+                final Bitmap[] ff = fr;
+                final Radar.Frames fx = f;
+                final String fe = err;
+                h.post(new Runnable() {
+                    @Override public void run() {
+                        radarLoading = false;
+                        if (isFinishing()) return;
+                        if (fe != null || fx == null) {
+                            if (full) radar.setMessage(fe == null ? "Couldn't load" : fe);
+                            return;
+                        }
+                        castAt = System.currentTimeMillis();
+                        castLat = lat;
+                        castLon = lon;
+                        if (full) {
+                            radarAt = System.currentTimeMillis();
+                            radarLat = lat;
+                            radarLon = lon;
+                            radar.setFrames(fb, ff, fx.t, fx.kmPx);
+                        }
+                        Repo.loadCachedAsync(); // 讓首屏的「會不會下雨」換成雷達外推結果
+                        // 載入期間展開了雷達、或位置剛更新：補抓一次
+                        if (needRadar()) loadRadar();
+                    }
+                });
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ 資料
+    private boolean touching;
+    private long lastScrollAt;
+    private Wx pendingWx;
+    private final Runnable applyPending = new Runnable() {
+        @Override public void run() {
+            Wx w = pendingWx;
+            if (w == null) return;
+            if (scrollBusy()) { h.postDelayed(this, 150); return; }
+            pendingWx = null;
+            applyWx(w);
+        }
+    };
+
+    /** 手指按著、或 0.2 秒內還在捲 (甩動的慣性)。 */
+    private boolean scrollBusy() {
+        return touching || android.os.SystemClock.uptimeMillis() - lastScrollAt < 200;
+    }
+
+    /**
+     * 12-02：更新結果貼到畫面會重設好幾個 TextView、整頁重新排版 (很長的一頁，4.1 要幾十 ms)，
+     * 在捲動中貼就是一次大掉幀。捲動中先記著，停下來才貼 (只貼最新的一份)。換頁不受影響。
+     */
+    @Override
+    public void onWx(Wx w) {
+        if (!switching && slideIn == null && scrollBusy()) {
+            pendingWx = w;
+            h.removeCallbacks(applyPending);
+            h.postDelayed(applyPending, 150);
+            return;
+        }
+        pendingWx = null;
+        h.removeCallbacks(applyPending);
+        applyWx(w);
+    }
+
+    private static void setIfChanged(TextView t, CharSequence s) {
+        if (!TextUtils.equals(t.getText(), s)) t.setText(s);   // 一樣的字不重設 (TextView 每次 setText 都會要求重新排版)
+    }
+
+    private void applyWx(Wx w) {
+        if (!Repo.here(w)) return;   // 換頁前排進來的、上一個地點的資料
+        if (slideIn != null) h.post(slideIn);   // 換頁中：新地點的快取到了，滑進來
+        if (!switching) prefetchNeighbors(w);
+        // 下拉觸發的更新：看到 Repo 真的開始同步、再看到同步結束，才算完成
+        if (pullBusy && Repo.syncs > pullSyncs && !Repo.busy) finishPull(w);
+        setIfChanged(place, w.place);
+        String s;
+        if (Repo.busy) s = Repo.progress != null ? Repo.progress : "Updating…";   // 例：CWA updated · Open-Meteo…
+        else if (w.error != null) s = "Update failed" + (w.syncAt > 0 ? " · " + Fmt.hm(w.syncAt) : "");
+        else if (w.syncAt > 0) s = "Updated " + Fmt.hm(w.syncAt);
+        else s = "Not updated yet";
+        setIfChanged(status, s);
+        hero.setWx(w);
+        hourly.setWx(w);
+        daily.setWx(w);
+        setFold(hourSrc, "Temp " + w.hTempSrc + "\nChance " + w.popSrc + "\nRain " + w.hMmSrc);
+        setFold(radarSrc, "RainViewer · © OpenStreetMap © CARTO");
+        setFold(dailySrc, w.dSrc);
+        StringBuilder b = new StringBuilder();
+        // EVO：更新失敗時把每個來源失敗的原因列在最上面 (4.1 連不上時要靠這個查)
+        if (w.error != null) b.append("Last update failed:\n").append(w.error).append("\n\n");
+        for (String x : w.sources) b.append(x).append('\n');
+        setIfChanged(sources, b.toString().trim());
+    }
+
+    // ------------------------------------------------------------------ 權限
+    private void askPermissions() {
+        if (Build.VERSION.SDK_INT < 23) {
+            Locator.registerPassive(this);
+            return;
+        }
+        ArrayList<String> need = new ArrayList<>();
+        if (!Locator.hasPermission(this) && !Prefs.askedLocation()) {
+            need.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+            need.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0
+                && !Prefs.bool("askedNotif", false)) {
+            need.add("android.permission.POST_NOTIFICATIONS");
+            Prefs.put("askedNotif", true);
+        }
+        if (!need.isEmpty()) {
+            Prefs.setAskedLocation();
+            requestPermissions(need.toArray(new String[0]), 1);
+        } else {
+            Locator.registerPassive(this);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        if (Locator.hasPermission(this)) refresh(false);
+    }
+}

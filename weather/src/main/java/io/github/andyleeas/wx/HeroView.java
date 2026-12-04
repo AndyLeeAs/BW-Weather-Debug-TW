@@ -1,0 +1,379 @@
+package io.github.andyleeas.wx;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.text.TextPaint;
+import android.text.TextUtils;
+import android.view.MotionEvent;
+import android.view.View;
+
+/**
+ * 首屏：特報（反白）→ 大字氣溫 → 「會不會下雨」一句話 → 四格體感指標（露點／陣風／AQI／UV）。
+ * 所有字串在 setWx() 或尺寸改變時排好版，onDraw 只畫，不配置物件。
+ */
+final class HeroView extends View {
+    interface OnCell { void onCell(int i); }
+
+    private Wx w;
+    private OnCell onCell;
+    private float gridTop = -1;   // 四格的頂端（onDraw 記下，點擊判斷用）
+    private int pressed = -1;
+    private final Paint fPress = Ui.fill(Ui.ink(0x14));
+    private final TextPaint pChev = Ui.text(14, Ui.TER, Ui.light, Paint.Align.RIGHT);
+
+    private final TextPaint pTemp = Ui.text(92, Ui.WHITE, Ui.thin, Paint.Align.LEFT);
+    private final TextPaint pCond = Ui.text(18, Ui.WHITE, Ui.medium, Paint.Align.LEFT);
+    private final TextPaint pSub = Ui.text(14, Ui.SEC, Ui.regular, Paint.Align.LEFT);
+    private final TextPaint pSrc = Ui.text(11, Ui.TER, Ui.regular, Paint.Align.LEFT);
+    private final TextPaint pRain = Ui.text(21, Ui.WHITE, Ui.regular, Paint.Align.LEFT);
+    private final TextPaint pLabel = Ui.text(12, Ui.SEC, Ui.regular, Paint.Align.LEFT);
+    private final TextPaint pVal = Ui.text(34, Ui.WHITE, Ui.light, Paint.Align.LEFT);
+    private final TextPaint pUnit = Ui.text(13, Ui.SEC, Ui.regular, Paint.Align.LEFT);
+    private final TextPaint pTag = Ui.text(12, Ui.SEC, Ui.medium, Paint.Align.LEFT);
+    private final TextPaint pTagInv = Ui.text(12, Ui.BLACK, Ui.medium, Paint.Align.LEFT);
+    private final TextPaint pWarn = Ui.text(14, Ui.BLACK, Ui.medium, Paint.Align.LEFT);
+    private final Paint fWhite = Ui.fill(Ui.WHITE);
+    private final Paint line = Ui.stroke(Ui.LINE, 1);
+    private final RectF r = new RectF();
+
+    // 排好的字
+    private String sTemp = "--°", sCond = "", sFeels = "", sToday = "", sNowSrc = "";
+    private String sRain = "", sRainSrc = "", sPast = "", sPastSrc = "";
+    private final String[] warn = new String[2];
+    private final String[] cLabel = new String[4], cVal = new String[4], cUnit = new String[4], cTag = new String[4], cSrc = new String[4];
+    private final boolean[] cHot = new boolean[4];
+
+    private final float P = Ui.dpf(20);
+
+    HeroView(Context c) {
+        super(c);
+    }
+
+    void setOnCell(OnCell l) { onCell = l; }
+
+    private int cellAt(float x, float y) {
+        float top = gridTop + shift;
+        if (gridTop < 0 || y < top || y > top + 2 * cellH()) return -1;
+        int row = (int) ((y - top) / cellH());
+        int c = x < getWidth() / 2f ? 0 : 1;
+        return row * 2 + c;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN: {
+                int i = cellAt(e.getX(), e.getY());
+                if (i < 0) return false;
+                pressed = i;
+                invalidate();
+                return true;
+            }
+            case MotionEvent.ACTION_UP: {
+                int i = cellAt(e.getX(), e.getY());
+                boolean hit = i == pressed && i >= 0;
+                pressed = -1;
+                invalidate();
+                if (hit && onCell != null) { playSoundEffect(android.view.SoundEffectConstants.CLICK); onCell.onCell(i); }
+                return true;
+            }
+            case MotionEvent.ACTION_MOVE:
+                if (pressed >= 0 && cellAt(e.getX(), e.getY()) != pressed) { pressed = -1; invalidate(); }
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                pressed = -1;
+                invalidate();
+                return true;
+        }
+        return super.onTouchEvent(e);
+    }
+
+    // 特報白條的過渡：白條數量改變時，舊的淡出、新的淡入，下面的內容平滑上下移，不會一下跳開
+    private final String[] oldWarn = new String[2];
+    private float warnT = 1f, shift;
+    private android.animation.ValueAnimator warnAnim;
+
+    private static int count(String[] a) {
+        int n = 0;
+        for (String s : a) if (s != null) n++;
+        return n;
+    }
+
+    /** 特報區佔用的高度：上方多 8dp、白條之間 8dp、下方 24dp（不要離氣溫太近）。 */
+    private float warnArea(int n) {
+        return n == 0 ? 0 : Ui.dpf(8) + n * warnH() + (n - 1) * Ui.dpf(8) + Ui.dpf(24);
+    }
+
+    void setWx(Wx w) {
+        this.w = w;
+        String o0 = warn[0], o1 = warn[1];
+        int oldN = count(warn);
+        layoutText();
+        boolean changed = !eq(o0, warn[0]) || !eq(o1, warn[1]);
+        if (changed && getHeight() > 0 && isShown()) {
+            oldWarn[0] = o0;
+            oldWarn[1] = o1;
+            final float from = warnArea(oldN) - warnArea(count(warn));
+            if (warnAnim != null) warnAnim.cancel();
+            warnAnim = android.animation.ValueAnimator.ofFloat(0f, 1f);
+            warnAnim.setDuration(260);
+            warnAnim.setInterpolator(Fold.curve());
+            warnAnim.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(android.animation.ValueAnimator a) {
+                    warnT = (Float) a.getAnimatedValue();
+                    shift = (1f - warnT) * from;
+                    requestLayout();
+                    invalidate();
+                }
+            });
+            warnT = 0f;
+            shift = from;
+            warnAnim.start();
+        }
+        lastW = -1; // 字串換了，下次畫之前重算版面
+        requestLayout();
+        invalidate();
+    }
+
+    @Override
+    protected void onSizeChanged(int nw, int nh, int ow, int oh) {
+        if (nw != ow) layoutText();
+    }
+
+    private String fit(String s, TextPaint p, float avail) {
+        if (s == null || avail <= 0) return "";
+        return TextUtils.ellipsize(s, p, avail, TextUtils.TruncateAt.END).toString();
+    }
+
+    private void layoutText() {
+        int W = getWidth() > 0 ? getWidth() : Ui.screenW;
+        float inner = W - 2 * P;
+        warn[0] = warn[1] = null;
+        if (w == null) return;
+        for (int i = 0; i < 2 && i < w.warns.size(); i++) {
+            Cwa.Warn x = w.warns.get(i);
+            warn[i] = fit(x.title() + (x.end > 0 ? "  until " + (Fmt.epochDay(x.end) == Fmt.epochDay(Fmt.nowSec()) ? "" : Fmt.md(x.end) + " ") + Fmt.hm(x.end) : ""), pWarn, inner - Ui.dpf(24));
+        }
+        sTemp = Fmt.deg(w.temp);
+        float tempW = pTemp.measureText(sTemp);
+        float side = inner - tempW - Ui.dpf(16);
+        if (side < Ui.dpf(96)) side = inner; // 太窄：這一欄會改放到大字下面（見 compute）
+        sCond = fit(w.text, pCond, side);
+        sFeels = Float.isNaN(w.feels) ? "" : fit("Feels " + Fmt.deg(w.feels), pSub, side);
+        sToday = w.dMax.length > 0 ? fit("Today " + Fmt.deg(w.dMin[0]) + " / " + Fmt.deg(w.dMax[0]), pSub, side) : "";
+        sNowSrc = fit(w.nowSrc, pSrc, inner);
+
+        sRain = fit(w.rainLine(), pRain, inner);
+        sRainSrc = fit(w.rainLineSrc(), pSrc, inner);
+        StringBuilder past = new StringBuilder();
+        if (!Float.isNaN(w.rain1h)) past.append("1 hr ").append(Fmt.mm(w.rain1h)).append(" mm");
+        if (!Float.isNaN(w.rainDay)) past.append(past.length() > 0 ? " · " : "").append("Today ").append(Fmt.mm(w.rainDay)).append(" mm");
+        sPast = fit(past.toString(), pSub, inner);
+        sPastSrc = past.length() > 0 ? fit(w.rainSrc, pSrc, inner) : "";
+
+        float cw = inner / 2 - Ui.dpf(12);
+        // 露點
+        cLabel[0] = "Dew point";
+        cVal[0] = Float.isNaN(w.dew) ? "--" : Math.round(w.dew) + "°";
+        cUnit[0] = "";
+        cTag[0] = Fmt.dewTag(w.dew);
+        cHot[0] = !Float.isNaN(w.dew) && w.dew >= 20;
+        cSrc[0] = fit(w.dewSrc, pSrc, cw);
+        // 陣風
+        cLabel[1] = "Gust";
+        cVal[1] = w.gustText();
+        cUnit[1] = Float.isNaN(w.gust) ? "" : "m/s";
+        int bf = Float.isNaN(w.gust) ? -1 : Fmt.beaufort(w.gust);
+        cTag[1] = bf < 0 ? "" : "F" + bf;
+        cHot[1] = bf >= 6; // 6 級以上騎車明顯受影響
+        cSrc[1] = fit(w.gustSrc, pSrc, cw);
+        // AQI
+        cLabel[2] = "AQI";
+        cVal[2] = w.aqi < 0 ? "--" : String.valueOf(w.aqi);
+        cUnit[2] = "";
+        cTag[2] = Fmt.aqiTag(w.aqi);
+        cHot[2] = w.aqi > 100;
+        cSrc[2] = fit(w.aqiSrc, pSrc, cw);
+        // 紫外線
+        cLabel[3] = w.uvWhen.length() > 0 ? "UV · " + w.uvWhen : "UV";
+        cVal[3] = Float.isNaN(w.uv) ? "--" : String.valueOf(Math.round(w.uv));
+        cUnit[3] = "";
+        cTag[3] = Fmt.uvTag(w.uv);
+        cHot[3] = !Float.isNaN(w.uv) && w.uv >= 8;
+        cSrc[3] = fit(w.uvSrc, pSrc, cw);
+        for (int i = 0; i < 4; i++) {
+            float vw = pVal.measureText(cVal[i]) + (cUnit[i].length() > 0 ? pUnit.measureText(cUnit[i]) + Ui.dpf(4) : 0);
+            cTag[i] = fit(cTag[i], pTag, cw - vw - Ui.dpf(20));
+        }
+    }
+
+    // ================================================================== 版面（依字高計算，不寫死）
+    // 間距只用 4／8／12／16／24dp；每一行的位置 = 上一行底部 + 間距，字型變大也不會疊字。
+    private final android.graphics.Rect tb = new android.graphics.Rect();
+    private float yWarn, yRow, tempBase, yNowSrc, yRain, yRainSrc, yPast, yPastSrc, cellH;
+    private float sideX, sideY;      // 天氣／體感／今日 那一欄的起點
+    private boolean sideBelow;       // 太窄時改放到大字下面
+    private int lastW = -1;
+
+    private static float lh(Paint p) { return p.descent() - p.ascent(); }
+
+    /** 阿拉伯數字的實際高度（大寫高），讓旁邊的字對齊數字頂端而不是字型框。 */
+    private float capH(Paint p) {
+        p.getTextBounds("0", 0, 1, tb);
+        return tb.height();
+    }
+
+    private float warnH() { return lh(pWarn) + Ui.dpf(16); }
+
+    private float compute(int W) {
+        float inner = W - 2 * P;
+        float y = Ui.dpf(4);
+        yWarn = y + Ui.dpf(8);
+        y += warnArea(count(warn));
+
+        // 大字氣溫：以數字頂端為列的頂端
+        yRow = y;
+        float cap = capH(pTemp);
+        tempBase = y + cap;
+        float tempW = pTemp.measureText(sTemp);
+        float side = Math.max(pCond.measureText(sCond),
+                Math.max(pSub.measureText(sFeels), pSub.measureText(sToday)));
+        float colH = lh(pCond);
+        if (sFeels.length() > 0) colH += Ui.dpf(8) + lh(pSub);
+        if (sToday.length() > 0) colH += Ui.dpf(4) + lh(pSub);
+        sideBelow = tempW + Ui.dpf(16) + Math.min(side, Ui.dpf(96)) > inner;
+        if (sideBelow) {
+            sideX = P;
+            sideY = tempBase + Ui.dpf(12);
+            y = sideY + colH;
+        } else {
+            sideX = P + tempW + Ui.dpf(16);
+            sideY = y;
+            y = Math.max(tempBase, y + colH);
+        }
+        y += Ui.dpf(12);
+        yNowSrc = y;
+        y += lh(pSrc);
+
+        // 會不會下雨
+        y += Ui.dpf(24);
+        yRain = y;
+        y += lh(pRain) + Ui.dpf(4);
+        yRainSrc = y;
+        y += lh(pSrc);
+        if (sPast.length() > 0) {
+            y += Ui.dpf(12);
+            yPast = y;
+            y += lh(pSub) + Ui.dpf(4);
+            yPastSrc = y;
+            y += lh(pSrc);
+        }
+
+        // 四格：上 16、標籤、8、數字、12、來源、16
+        y += Ui.dpf(24);
+        gridTop = y;
+        cellH = Ui.dpf(16) + lh(pLabel) + Ui.dpf(8) + capH(pVal) + Ui.dpf(12) + lh(pSrc) + Ui.dpf(16);
+        y += 2 * cellH;
+        return y;
+    }
+
+    private float cellH() { return cellH > 0 ? cellH : Ui.dpf(104); }
+
+    private static boolean eq(String a, String b) { return a == null ? b == null : a.equals(b); }
+
+    private void drawWarns(Canvas c, String[] list, float alpha, int W) {
+        if (alpha <= 0.01f) return;
+        int a = Math.round(255 * alpha);
+        fWhite.setAlpha(a);
+        pWarn.setAlpha(a);
+        float y = yWarn;
+        for (String s : list) {
+            if (s == null) continue;
+            r.set(P, y, W - P, y + warnH());
+            c.drawRoundRect(r, Ui.dpf(4), Ui.dpf(4), fWhite);
+            c.drawText(s, P + Ui.dpf(12), y + warnH() / 2 - (pWarn.ascent() + pWarn.descent()) / 2, pWarn);
+            y += warnH() + Ui.dpf(8);
+        }
+        fWhite.setAlpha(255);
+        pWarn.setAlpha(255);
+    }
+
+    @Override
+    protected void onMeasure(int wms, int hms) {
+        int W = MeasureSpec.getSize(wms);
+        if (W > 0 && W != lastW) { lastW = W; }
+        setMeasuredDimension(W, (int) Math.ceil(compute(W > 0 ? W : Ui.screenW) + shift));
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        int W = getWidth();
+        if (W != lastW) { lastW = W; compute(W); }
+        if (warnT < 1f) drawWarns(c, oldWarn, 1f - warnT, W);
+        drawWarns(c, warn, warnT, W);
+        c.save();
+        c.translate(0, shift); // 過渡中：下面整塊跟著特報區高度慢慢移動
+
+        // 大字氣溫（細體左邊自帶約 4dp 字距，往左推讓視覺邊緣對齊 20dp）
+        c.drawText(sTemp, P - Ui.dpf(4), tempBase, pTemp);
+        float ty = sideY;
+        c.drawText(sCond, sideX, Ui.baseline(pCond, ty), pCond);
+        ty += lh(pCond);
+        if (sFeels.length() > 0) { ty += Ui.dpf(8); c.drawText(sFeels, sideX, Ui.baseline(pSub, ty), pSub); ty += lh(pSub); }
+        if (sToday.length() > 0) { ty += Ui.dpf(4); c.drawText(sToday, sideX, Ui.baseline(pSub, ty), pSub); }
+        c.drawText(sNowSrc, P, Ui.baseline(pSrc, yNowSrc), pSrc);
+
+        c.drawText(sRain, P, Ui.baseline(pRain, yRain), pRain);
+        c.drawText(sRainSrc, P, Ui.baseline(pSrc, yRainSrc), pSrc);
+        if (sPast.length() > 0) {
+            c.drawText(sPast, P, Ui.baseline(pSub, yPast), pSub);
+            c.drawText(sPastSrc, P, Ui.baseline(pSrc, yPastSrc), pSrc);
+        }
+
+        // 四格（可點進詳細頁）
+        float ch = cellH(), mid = W / 2f;
+        float y = gridTop;
+        if (pressed >= 0) {
+            float px = (pressed % 2 == 0) ? 0 : mid, py = y + (pressed / 2) * ch;
+            c.drawRect(px, py, (pressed % 2 == 0) ? mid : W, py + ch, fPress);
+        }
+        c.drawLine(P, y, W - P, y, line);
+        c.drawLine(P, y + ch, W - P, y + ch, line);
+        c.drawLine(P, y + 2 * ch, W - P, y + 2 * ch, line);
+        c.drawLine(mid, y + Ui.dpf(12), mid, y + 2 * ch - Ui.dpf(12), line);
+        float capV = capH(pVal);
+        for (int i = 0; i < 4; i++) {
+            if (cLabel[i] == null) continue;
+            float cx = (i % 2 == 0) ? P : mid + Ui.dpf(16);
+            float top = y + (i / 2) * ch + Ui.dpf(16);
+            c.drawText(cLabel[i], cx, Ui.baseline(pLabel, top), pLabel);
+            float right = (i % 2 == 0) ? mid - Ui.dpf(12) : W - P;
+            c.drawText("›", right, Ui.baseline(pLabel, top), pChev);
+            float vb = top + lh(pLabel) + Ui.dpf(8) + capV;          // 數字基線
+            float vMid = vb - capV / 2;                                // 數字的垂直中心
+            c.drawText(cVal[i], cx, vb, pVal);
+            float x = cx + pVal.measureText(cVal[i]) + Ui.dpf(4);
+            if (cUnit[i].length() > 0) {
+                c.drawText(cUnit[i], x, vb, pUnit);
+                x += pUnit.measureText(cUnit[i]) + Ui.dpf(4);
+            }
+            if (cTag[i].length() > 0) {
+                x += Ui.dpf(4);
+                if (cHot[i]) {
+                    // 需要注意的狀態：反白標籤（黑白介面裡唯一的強調手段），和數字垂直置中
+                    float tw = pTagInv.measureText(cTag[i]);
+                    float th = lh(pTagInv) + Ui.dpf(4);
+                    r.set(x, vMid - th / 2, x + tw + Ui.dpf(12), vMid + th / 2);
+                    c.drawRoundRect(r, Ui.dpf(3), Ui.dpf(3), fWhite);
+                    c.drawText(cTag[i], x + Ui.dpf(6), vMid - (pTagInv.ascent() + pTagInv.descent()) / 2, pTagInv);
+                } else {
+                    c.drawText(cTag[i], x, vMid - (pTag.ascent() + pTag.descent()) / 2, pTag);
+                }
+            }
+            c.drawText(cSrc[i], cx, Ui.baseline(pSrc, vb + Ui.dpf(12)), pSrc);
+        }
+        c.restore();
+    }
+}

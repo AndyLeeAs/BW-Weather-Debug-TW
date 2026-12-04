@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 5.0 以上：同 BS 的天氣二代 (Material)。系統列由 BaseActivity 的沉浸模式藏起來。 -->
+    <style name="WxTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/wx_black</item>
+        <item name="android:colorBackground">@color/wx_black</item>
+        <item name="android:statusBarColor">@color/wx_black</item>
+        <item name="android:navigationBarColor">@color/wx_black</item>
+        <item name="android:colorPrimary">@color/wx_black</item>
+        <item name="android:colorPrimaryDark">@color/wx_black</item>
+        <item name="android:colorAccent">@color/wx_white</item>
+        <item name="android:colorControlNormal">@color/wx_ter</item>
+        <item name="android:colorControlActivated">@color/wx_white</item>
+        <item name="android:textColorPrimary">@color/wx_white</item>
+        <item name="android:textColorSecondary">@color/wx_sec</item>
+        <item name="android:textColorHint">@color/wx_ter</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Activity</item>
+    </style>
+</resources>

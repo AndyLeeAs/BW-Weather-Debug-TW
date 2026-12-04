@@ -1,0 +1,107 @@
+package io.github.andyleeas.wx;
+
+import java.util.ArrayList;
+
+/**
+ * 畫面、小工具、推播共用的「一份」天氣快照。每個數字都帶著它的來源字串，
+ * 方便在畫面上直接標示（標準 1：資料源透明）。
+ */
+final class Wx {
+    double lat, lon;
+    /** 地點資料夾的名字 (Repo.key)：背景同步途中換了地點時，用來分辨這份資料是哪一頁的。 */
+    String key;
+    /** 氣象署的鄉鎮名稱 (有的話地名就用它)；Repo.fixPlace 用。 */
+    String town;
+    boolean locKnown, manual;
+    String place, county;
+    long syncAt;        // 上次成功同步（UTC 秒）
+    String error;       // 上次同步的錯誤摘要
+
+    // ---- 現在
+    float temp = Float.NaN, rh = Float.NaN, dew = Float.NaN, feels = Float.NaN;
+    float wind = Float.NaN, gust = Float.NaN, rain1h = Float.NaN, rainDay = Float.NaN, windDir = Float.NaN;
+    String text = "";
+    String nowSrc = "", dewSrc = "", gustSrc = "", rainSrc = "";
+    boolean gustObserved;
+
+    // ---- 逐時（現在起 24 小時）
+    long[] hT = new long[0];
+    float[] hTemp = new float[0], hMm = new float[0];
+    float[] hDew = new float[0], hGust = new float[0], hUv = new float[0]; // 詳細頁的 24 小時曲線
+    String hDewSrc = "";
+    String hTempSrc = "", hMmSrc = "";
+
+    // ---- 降雨機率區間（通常 3 小時一段）
+    long[] pS = new long[0], pE = new long[0];
+    float[] pV = new float[0];
+    String popSrc = "";
+    float popNow = Float.NaN;   // 現在所在區間
+    float mm3h = Float.NaN;     // 未來 3 小時模式雨量合計
+
+    // ---- 一週
+    long[] dT = new long[0];
+    float[] dMax = new float[0], dMin = new float[0], dPop = new float[0];
+    String[] dText = new String[0];
+    String dSrc = "";
+
+    // ---- 空氣與紫外線
+    int aqi = -1;
+    Air air;                 // 詳細頁：各污染物
+    Air airModel;            // 逐時 AQI（模式）
+    String aqiSrc = "";
+    boolean aqiModel;
+    float uv = Float.NaN;
+    String uvWhen = "", uvSrc = "";
+
+    // ---- 特報
+    final ArrayList<Cwa.Warn> warns = new ArrayList<>();
+    boolean warnChecked;
+
+    // ---- 即時降雨（雷達外推）
+    Radar.Nowcast nc;
+
+    final ArrayList<String> sources = new ArrayList<>();
+
+    boolean hasData() { return !Float.isNaN(temp) || hT.length > 0; }
+
+    boolean ncValid() { return nc != null && Fmt.nowSec() - nc.base < 40 * 60; }
+
+    /** 一句話回答「等一下會不會下雨」。 */
+    String rainLine() {
+        if (ncValid()) {
+            if (nc.now) {
+                String t = Fmt.rainTag(nc.mmh);
+                return "Raining now" + (t.length() > 0 ? " · " + t : "");
+            }
+            if (nc.startMin > 0) {
+                String t = Fmt.rainTag(nc.mmh);
+                return "Rain in " + nc.startMin + " min" + (t.length() > 0 ? " · " + t : "");
+            }
+            // 例：「1 小時內無雨 · 西南方 59 km 有雨」＝雷達上離你最近、會下雨的回波在西南方 59 公里
+            String s = "No rain within 1 hr";
+            if (!Float.isNaN(nc.nearKm) && nc.nearKm < 120) {
+                String d = Fmt.bearing(nc.nearDir);
+                s += " · rain " + Math.round(nc.nearKm) + " km" + (d.length() > 0 ? " " + d : "");
+            }
+            return s;
+        }
+        if (!Float.isNaN(popNow)) return "Chance of rain " + Math.round(popNow) + "%";
+        return "";
+    }
+
+    String rainLineSrc() {
+        if (ncValid()) return "Radar " + Fmt.hm(nc.base);
+        return popSrc;
+    }
+
+    String dewLine() {
+        if (Float.isNaN(dew)) return "Dew point --";
+        String t = Fmt.dewTag(dew);
+        return "Dew point " + Math.round(dew) + "°" + (t.length() > 0 ? " " + t : "");
+    }
+
+    String gustText() {
+        if (Float.isNaN(gust)) return "--";
+        return Fmt.one(gust);
+    }
+}

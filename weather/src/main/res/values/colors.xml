@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="wx_black">#FF000000</color>
+    <color name="wx_white">#FFFFFFFF</color>
+    <color name="wx_sec">#99FFFFFF</color>
+    <color name="wx_ter">#59FFFFFF</color>
+</resources>

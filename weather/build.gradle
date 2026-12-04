@@ -1,0 +1,32 @@
+// 天氣 (BS Suite 的天氣二代，降到 Android 4.1)。library 模組：沒有自己的 applicationId，
+// 由外殼組裝成 APK：app (EVO 桌面，內建天氣) 或 app-weather (單獨的 Weather App)。
+// 字型用自己的 Inter 子集 assets/wx_fonts。
+plugins {
+    id 'com.android.library'
+}
+
+android {
+    namespace 'io.github.andyleeas.wx'
+    compileSdk 35
+
+    defaultConfig {
+        minSdk 16          // Android 4.1
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    buildFeatures {
+        buildConfig false
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+// 刻意沒有任何 dependencies：不使用 AndroidX / Kotlin / Play Services，也不依賴 EVO 的其他模組
+// (這樣整個資料夾可以直接搬去單獨出 App)。

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 蓋掉 weather 模組的名稱 (桌面上顯示的 App 名稱) -->
+    <string name="wx_app_name">BW Weather</string>
+</resources>
