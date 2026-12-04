@@ -20,21 +20,15 @@ android {
     }
 
     signingConfigs {
-        release {
-            if (ks != null && file(ks).exists()) {
+        if (ks != null && file(ks).exists()) {
+            release {
                 storeFile file(ks)
                 storePassword System.getenv('BW_KEYSTORE_PASSWORD')
                 keyAlias System.getenv('BW_KEY_ALIAS') ?: 'bwweather'
                 keyPassword System.getenv('BW_KEY_PASSWORD') ?: System.getenv('BW_KEYSTORE_PASSWORD')
-            } else {
-                def dbg = signingConfigs.debug
-                storeFile dbg.storeFile
-                storePassword dbg.storePassword
-                keyAlias dbg.keyAlias
-                keyPassword dbg.keyPassword
+                enableV1Signing true     // Android 4.1 只認 v1
+                enableV2Signing true
             }
-            enableV1Signing true     // Android 4.1 只認 v1
-            enableV2Signing true
         }
     }
 
@@ -43,7 +37,7 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            signingConfig signingConfigs.release
+            signingConfig (ks != null && file(ks).exists()) ? signingConfigs.release : signingConfigs.debug
         }
     }
 
