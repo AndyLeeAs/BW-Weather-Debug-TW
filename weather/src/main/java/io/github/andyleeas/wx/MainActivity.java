@@ -132,6 +132,12 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         change.setText("Change");
         change.setPadding(Ui.dp(10), 0, Ui.dp(10), Ui.dp(3));
         pr.addView(change);
+        // 頁面指示器在地名旁邊 (12-05 使用者選的：白條＋定位箭頭，第一頁是定位箭頭；只有一個地點也顯示箭頭)
+        dots = new PageBars(this);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dlp.gravity = Gravity.CENTER_VERTICAL;
+        dlp.leftMargin = Ui.dp(2);
+        pr.addView(dots, dlp);
         pr.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 startActivityForResult(new Intent(MainActivity.this, PlaceActivity.class), PlaceActivity.REQ);
@@ -153,20 +159,15 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         head.addView(set);
         col.addView(head);
 
-        // 常用地點頁碼（和 Start 同款細橫條），左右滑動切換；沒有常用地點時不顯示
-        // 細橫條在 24dp 高的中央，下方再留 8dp：上 (更新時間) 下 (氣溫數字頂端) 各約 24dp，不貼著下面的資訊
-        dots = new PageBars(this);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dlp.bottomMargin = Ui.dp(8);
-        col.addView(dots, dlp);
-
         hero = new HeroView(this);
         hero.setOnCell(new HeroView.OnCell() {
             @Override public void onCell(int i) {
                 startActivity(new Intent(MainActivity.this, DetailActivity.class).putExtra(DetailActivity.EXTRA, i));
             }
         });
-        col.addView(hero);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hlp.topMargin = Ui.dp(8);   // 指示器搬到地名旁邊以後，更新時間到氣溫中間少了那一排 (24dp)，留 8dp
+        col.addView(hero, hlp);
 
         // 24 小時：不收折，只把三行來源收成一行
         Sec sh = section(col, "24 hours", null, true);
@@ -632,8 +633,8 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
 
     private void paintDots() {
         ArrayList<Places.P> favs = Places.favs();
-        if (favs.isEmpty()) { dots.setVisibility(View.GONE); return; }
-        dots.setCount(favs.size() + 1);
+        dots.setCount(favs.size() + 1);   // 只有目前位置時是一個定位箭頭
+        place.setMaxWidth(Math.max(Ui.dp(80), Ui.screenW - Ui.dp(170) - Math.round(dots.want())));
         int cur = Places.page(favs);
         if (!switching) dots.setPos(cur < 0 ? -1f : cur); // 換頁動畫中由動畫負責；手動地點但不在常用裡：沒有一條亮起
         dots.setVisibility(View.VISIBLE);
