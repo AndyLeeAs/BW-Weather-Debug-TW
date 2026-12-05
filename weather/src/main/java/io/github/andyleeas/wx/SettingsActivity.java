@@ -111,6 +111,39 @@ public final class SettingsActivity extends BaseActivity {
             col.addView(r);
         }
 
+        // 12-05 夜 使用者：主頁 (EVO 桌面) 天氣超過多久沒更新就顯示三角形，門檻可以調。點一下換下一個，馬上生效
+        // 只有 EVO 桌面 (天氣和桌面同一個 App) 才有這一項；單獨版天氣 (BW Weather 等) 沒有主頁天氣區
+        if ("io.github.andyleeas.evo".equals(getPackageName())) {
+            label(col, "Home screen");
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPadding(0, Ui.dp(14), 0, Ui.dp(14));
+            LinearLayout tc = new LinearLayout(this);
+            tc.setOrientation(LinearLayout.VERTICAL);
+            TextView name = Ui.tv(this, 16, Ui.WHITE, Ui.regular);
+            name.setText("Outdated after");
+            tc.addView(name);
+            TextView sub = Ui.tv(this, 12, Ui.TER, Ui.regular);
+            sub.setText("Show a warning sign on the home screen weather when it hasn't updated for this long");
+            sub.setPadding(0, Ui.dp(5), Ui.dp(12), 0);
+            tc.addView(sub);
+            r.addView(tc, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            final TextView val = Ui.tv(this, 16, Ui.SEC, Ui.regular);
+            val.setText(staleText(Prefs.num("staleMin", 120)));
+            r.addView(val);
+            r.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    int cur = Prefs.num("staleMin", 120), next = STALE[0];
+                    for (int i = 0; i < STALE.length; i++) if (STALE[i] == cur) next = STALE[(i + 1) % STALE.length];
+                    Prefs.put("staleMin", next);
+                    val.setText(staleText(next));
+                    try { getContentResolver().notifyChange(WxProvider.uri(SettingsActivity.this), null); } catch (Exception ignored) { }
+                }
+            });
+            col.addView(r);
+        }
+
         TextView save = Ui.tv(this, 16, Ui.BLACK, Ui.medium);
         save.setText("Save");
         save.setGravity(Gravity.CENTER);
@@ -173,6 +206,12 @@ public final class SettingsActivity extends BaseActivity {
             }
         });
         setContentView(sv);
+    }
+
+    private static final int[] STALE = {60, 90, 120, 180, 360};
+
+    private static String staleText(int min) {
+        return min % 60 == 0 ? (min / 60) + " h" : (min / 60) + " h " + (min % 60) + " min";
     }
 
     private View divider() {

@@ -21,7 +21,7 @@ public final class WxProvider extends ContentProvider {
     static Uri uri(Context c) { return Uri.parse("content://" + auth(c) + "/now"); }
     static final String[] COLS = {
             "place", "temp", "text", "feels", "hi", "lo", "dew", "pop",
-            "rain", "aqi", "uv", "gust", "sync_at", "warn", "hours"};
+            "rain", "aqi", "uv", "gust", "sync_at", "warn", "hours", "failed", "stale_min"};
 
     @Override
     public boolean onCreate() { return true; }
@@ -69,7 +69,9 @@ public final class WxProvider extends ContentProvider {
                 f(w.gust),
                 w.syncAt,
                 warn,
-                h.toString()});
+                h.toString(),
+                w.error != null ? 1 : 0,                 // 12-05 夜：上一次更新失敗 (桌面顯示「太久沒更新」用)
+                Prefs.num("staleMin", 120)});           // 天氣設定的 Outdated after (分鐘)
         return c;
     }
 
