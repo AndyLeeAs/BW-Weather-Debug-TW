@@ -39,6 +39,9 @@ final class HeroView extends View {
     /** 特報白條第二行 (截止時間)：黑字 60%。12-05 使用者選「白條固定兩行：名稱一行、截止時間小字一行」。 */
     private final TextPaint pWarnSub = Ui.text(11, 0x99000000 | (Ui.BLACK & 0xFFFFFF), Ui.regular, Paint.Align.LEFT);
     private final Paint fWhite = Ui.fill(Ui.WHITE);
+    /** 12-05 夜 和 EVO 主頁統一：警報 (warning) 白底黑字，其他特報 (advisory／info) 白框白字。 */
+    private final Paint sWhite = Ui.stroke(Ui.WHITE, 1);
+    private final boolean[] warnFill = new boolean[2], oldWarnFill = new boolean[2];
     private final Paint line = Ui.stroke(Ui.LINE, 1);
     private final RectF r = new RectF();
 
@@ -172,6 +175,7 @@ final class HeroView extends View {
     void setWx(Wx w) {
         this.w = w;
         String o0 = warn[0], o1 = warn[1], u0 = warnSub[0], u1 = warnSub[1];
+        boolean f0 = warnFill[0], f1 = warnFill[1];
         String oc = sCondFull;
         int oldN = count(warn);
         layoutText();
@@ -182,6 +186,8 @@ final class HeroView extends View {
             oldWarn[1] = o1;
             oldWarnSub[0] = u0;
             oldWarnSub[1] = u1;
+            oldWarnFill[0] = f0;
+            oldWarnFill[1] = f1;
             final float from = warnArea(oldN) - warnArea(count(warn));
             if (warnAnim != null) warnAnim.cancel();
             warnAnim = android.animation.ValueAnimator.ofFloat(0f, 1f);
@@ -222,7 +228,9 @@ final class HeroView extends View {
         if (w == null) return;
         for (int i = 0; i < 2 && i < w.warns.size(); i++) {
             Cwa.Warn x = w.warns.get(i);
-            warn[i] = fit(x.title(), pWarn, inner - Ui.dpf(24));
+            String t = x.title();
+            warnFill[i] = t != null && t.toLowerCase(java.util.Locale.US).endsWith(" warning");
+            warn[i] = fit(t, pWarn, inner - Ui.dpf(24));
             warnSub[i] = x.end > 0 ? fit("Until " + (Fmt.epochDay(x.end) == Fmt.epochDay(Fmt.nowSec()) ? "" : Fmt.md(x.end) + " ") + Fmt.hm(x.end), pWarnSub, inner - Ui.dpf(24)) : "";
         }
         sTemp = Fmt.deg(w.temp);
@@ -363,18 +371,29 @@ final class HeroView extends View {
 
     private static boolean eq(String a, String b) { return a == null ? b == null : a.equals(b); }
 
-    private void drawWarns(Canvas c, String[] list, String[] sub, float alpha, int W) {
+    private void drawWarns(Canvas c, String[] list, String[] sub, boolean[] fill, float alpha, int W) {
         if (alpha <= 0.01f) return;
         int a = Math.round(255 * alpha);
         fWhite.setAlpha(a);
-        pWarn.setAlpha(a);
-        pWarnSub.setAlpha(Math.round(0x99 * alpha));
+        sWhite.setAlpha(a);
         float y = yWarn, h = warnH();
         for (int i = 0; i < list.length; i++) {
             String s = list[i];
             if (s == null) continue;
-            r.set(P, y, W - P, y + h);
-            c.drawRoundRect(r, Ui.dpf(4), Ui.dpf(4), fWhite);
+            // 警報白底黑字；特報白框白字 (同 EVO 主頁)
+            int ink = fill[i] ? Ui.BLACK : Ui.WHITE;
+            pWarn.setColor(ink);
+            pWarn.setAlpha(a);
+            pWarnSub.setColor(ink);
+            pWarnSub.setAlpha(Math.round(0x99 * alpha));
+            if (fill[i]) {
+                r.set(P, y, W - P, y + h);
+                c.drawRoundRect(r, Ui.dpf(4), Ui.dpf(4), fWhite);
+            } else {
+                float hw = Ui.dpf(0.5f);
+                r.set(P + hw, y + hw, W - P - hw, y + h - hw);
+                c.drawRoundRect(r, Ui.dpf(4), Ui.dpf(4), sWhite);
+            }
             String u = sub[i];
             if (u == null || u.length() == 0) {
                 c.drawText(s, P + Ui.dpf(12), y + h / 2 - (pWarn.ascent() + pWarn.descent()) / 2, pWarn);
@@ -386,8 +405,9 @@ final class HeroView extends View {
             y += h + Ui.dpf(8);
         }
         fWhite.setAlpha(255);
-        pWarn.setAlpha(255);
-        pWarnSub.setAlpha(0x99);
+        sWhite.setAlpha(255);
+        pWarn.setColor(Ui.BLACK);
+        pWarnSub.setColor(0x99000000);
     }
 
     @Override
@@ -401,8 +421,8 @@ final class HeroView extends View {
     protected void onDraw(Canvas c) {
         int W = getWidth();
         if (W != lastW) { lastW = W; compute(W); }
-        if (warnT < 1f) drawWarns(c, oldWarn, oldWarnSub, 1f - warnT, W);
-        drawWarns(c, warn, warnSub, warnT, W);
+        if (warnT < 1f) drawWarns(c, oldWarn, oldWarnSub, oldWarnFill, 1f - warnT, W);
+        drawWarns(c, warn, warnSub, warnFill, warnT, W);
         c.save();
         c.translate(0, shift); // 過渡中：下面整塊跟著特報區高度慢慢移動
 
