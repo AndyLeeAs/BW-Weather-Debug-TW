@@ -11,3 +11,4 @@
 - 發布：先寫 `release-notes/v<版本>.md` (給使用者看的更新說明)，再由使用者 push `v*` 標籤 (這個工作環境不能推標籤、也不能編輯 Release)，CI 建好 APK 並發到 Releases，標題「BW Weather <版本>」。改版時記得加 `app/build.gradle` 的 `versionCode`。
 - README 是寫給使用者的，不要放開發討論；開發相關寫在這裡。
 - 規則同 EVO：純 Java、零依賴、API 16 以後的方法要加 `SDK_INT` 守衛 (CI 的 Lint NewApi 會擋)、介面英文、程式註解與 commit 用繁體中文。commit 直接推 `main`，等 Actions 成功才回報。
+- 介面選樣 (12-05)：claude.ai artifact「BW Weather 7 days 選樣」slug `b9758ad1-07b4-4e62-a629-f4fb8d93cb4d`，本機檔 `/home/claude/bw-options/index.html`。7 days 標題列擠、描述「…」截斷、同類問題清單，等使用者挑選後先改這裡，再同步到 EVO `weather/`。
