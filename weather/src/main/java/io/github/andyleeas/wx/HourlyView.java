@@ -183,7 +183,14 @@ final class HourlyView extends View {
             if (Float.isNaN(v)) continue;
             float y = tBot - (v - tMin) / span * (tBot - tTop);
             c.drawCircle(x(i), y, Ui.dpf(i == 0 ? 3.5f : 2.2f), dot);
-            c.drawText(tempLabel[i], x(i), y - Ui.dpf(6) - pTemp.descent(), pTemp);
+            // 12-05：數字預設在點上面；前後的折線穿過它 (一小時變化很大時) 就改放點下面，下面放得下才換
+            float hw = pTemp.measureText(tempLabel[i]) / 2f + Ui.dpf(1);
+            float up = y - Ui.dpf(6) - pTemp.descent(), dn = y + Ui.dpf(6) - pTemp.ascent();
+            float base = up;
+            if (Ui.segHits(seg, k, x(i) - hw, up + pTemp.ascent(), x(i) + hw, up + pTemp.descent())
+                    && dn + pTemp.descent() <= tBot + Ui.dpf(14)
+                    && !Ui.segHits(seg, k, x(i) - hw, dn + pTemp.ascent(), x(i) + hw, dn + pTemp.descent())) base = dn;
+            c.drawText(tempLabel[i], x(i), base, pTemp);
         }
 
         // 降雨機率：每個區間一段括號，數字置中

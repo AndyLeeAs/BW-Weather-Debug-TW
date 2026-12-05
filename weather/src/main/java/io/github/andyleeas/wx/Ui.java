@@ -161,5 +161,31 @@ final class Ui {
     /** 讓文字頂端對齊 top 的基線。 */
     static float baseline(Paint p, float top) { return top - p.ascent(); }
 
+    /**
+     * drawLines 格式的線段 (x0,y0,x1,y1…，前 n 個數) 有沒有穿過長方形 (l,t,r,b)。
+     * 12-05：圖上的小字 (門檻、數值) 放之前先問這裡，會被線壓到就換位置。Liang–Barsky 裁切，不配置物件。
+     */
+    static boolean segHits(float[] s, int n, float l, float t, float r, float b) {
+        for (int k = 0; k + 3 < n; k += 4) {
+            float x0 = s[k], y0 = s[k + 1], x1 = s[k + 2], y1 = s[k + 3];
+            if (Math.max(x0, x1) < l || Math.min(x0, x1) > r || Math.max(y0, y1) < t || Math.min(y0, y1) > b) continue;
+            float dx = x1 - x0, dy = y1 - y0, u0 = 0, u1 = 1;
+            boolean out = false;
+            for (int e = 0; e < 4 && !out; e++) {
+                float p = e == 0 ? -dx : e == 1 ? dx : e == 2 ? -dy : dy;
+                float q = e == 0 ? x0 - l : e == 1 ? r - x0 : e == 2 ? y0 - t : b - y0;
+                if (p == 0) {
+                    if (q < 0) out = true;
+                } else {
+                    float u = q / p;
+                    if (p < 0) { if (u > u1) out = true; else if (u > u0) u0 = u; }
+                    else { if (u < u0) out = true; else if (u < u1) u1 = u; }
+                }
+            }
+            if (!out) return true;
+        }
+        return false;
+    }
+
     static float clamp(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
 }

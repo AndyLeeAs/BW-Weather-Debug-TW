@@ -243,6 +243,9 @@ public final class DetailActivity extends BaseActivity {
         private float[] seg = new float[0], dashSeg = new float[0];
         private int dashN = -1, dashW;
         private final int[] mark = new int[3];
+        private final boolean[] markOn = new boolean[3];
+        private final float[] markB = new float[3], markR = new float[12];
+        private final TextPaint pThrC = Ui.text(10, Ui.SEC, Ui.regular, Paint.Align.CENTER);
         private float lo, hi;
         private int iMax = -1, iMin = -1;
 
@@ -295,6 +298,39 @@ public final class DetailActivity extends BaseActivity {
                 c.drawText("No data", getWidth() / 2f, getHeight() / 2f, pAxis);
                 return;
             }
+            // 折線先算好：小字 (門檻、數值) 放的位置要閃開它
+            if (seg.length < v.length * 4) seg = new float[v.length * 4];
+            int sn = 0;
+            for (int i = 1; i < v.length; i++) {
+                if (Float.isNaN(v[i - 1]) || Float.isNaN(v[i])) continue;
+                seg[sn++] = x(i - 1);
+                seg[sn++] = y(v[i - 1]);
+                seg[sn++] = x(i);
+                seg[sn++] = y(v[i]);
+            }
+            // 三個點 (現在、最高、最低) 的數字：預設現在、最高在點上面，最低在點下面；被折線壓到就換到另一邊 (另一邊也壓到才維持)
+            mark[0] = 0;
+            mark[1] = iMax;
+            mark[2] = iMin;
+            int nm = 0;
+            float th = pVal.descent() - pVal.ascent();
+            for (int k = 0; k < mark.length; k++) {
+                int i = mark[k];
+                markOn[k] = !(i < 0 || i >= v.length || Float.isNaN(v[i]) || (k > 0 && i == 0) || (k == 2 && i == iMax));
+                if (!markOn[k]) continue;
+                float px = x(i), py = y(v[i]), hw = pVal.measureText(fmt(v[i])) / 2f + Ui.dpf(2);
+                float upB = py - Ui.dpf(8), dnB = py + Ui.dpf(16);
+                boolean below = k == 2 && i != 0;
+                float b0 = below ? dnB : upB, b1 = below ? upB : dnB;
+                if (Ui.segHits(seg, sn, px - hw, b0 + pVal.ascent(), px + hw, b0 + pVal.descent())
+                        && !Ui.segHits(seg, sn, px - hw, b1 + pVal.ascent(), px + hw, b1 + pVal.descent())) b0 = b1;
+                markB[k] = b0;
+                markR[nm * 4] = px - hw;
+                markR[nm * 4 + 1] = b0 + pVal.ascent();
+                markR[nm * 4 + 2] = px + hw;
+                markR[nm * 4 + 3] = b0 + pVal.descent();
+                nm++;
+            }
             if (showThr()) {
                 float ty = y(thr);
                 // 虛線 3dp／3dp，寬度變了才重算
@@ -317,39 +353,36 @@ public final class DetailActivity extends BaseActivity {
                 c.translate(0, ty);
                 if (dashN > 0) c.drawLines(dashSeg, 0, dashN, dash);
                 c.restore();
-                // 左邊第一個點 (現在) 的數字剛好在門檻線附近時，門檻字改放線的下面，不要疊在一起
-                float base = ty - Ui.dpf(4);
-                if (v.length > 0 && !Float.isNaN(v[0])) {
-                    float nb = y(v[0]) - Ui.dpf(8), nw = pVal.measureText(fmt(v[0])) / 2f;
-                    boolean xHit = x(0) - nw < Ui.dpf(20) + pThr.measureText(thrLabel) + Ui.dpf(4);
-                    boolean yHit = Math.abs(nb - base) < (pVal.descent() - pVal.ascent());
-                    if (xHit && yHit) base = ty + Ui.dpf(4) - pThr.ascent();
+                // 門檻字 (12-05 使用者：放左邊；被折線或數字壓到時自動閃開)：依序試 左上、左下、右上、右下，
+                // 第一個不碰到折線、點、數字的位置就用；都會碰到就用碰到最少的 (左上優先)
+                float tw = pThr.measureText(thrLabel), pad = Ui.dpf(2);
+                float bestX = Ui.dpf(20), bestB = ty - Ui.dpf(4);
+                int bestHits = Integer.MAX_VALUE;
+                for (int cnd = 0; cnd < 4; cnd++) {
+                    float lx = cnd < 2 ? Ui.dpf(20) : getWidth() - Ui.dpf(20) - tw;
+                    float lb = cnd % 2 == 0 ? ty - Ui.dpf(4) : ty + Ui.dpf(4) - pThr.ascent();
+                    float l = lx - pad, tp = lb + pThr.ascent() - pad, r = lx + tw + pad, bt = lb + pThr.descent() + pad;
+                    int hits = Ui.segHits(seg, sn, l, tp, r, bt) ? 2 : 0;
+                    for (int m = 0; m < nm; m++) {
+                        if (markR[m * 4] < r && markR[m * 4 + 2] > l && markR[m * 4 + 1] < bt && markR[m * 4 + 3] > tp) hits++;
+                    }
+                    if (hits < bestHits) {
+                        bestHits = hits;
+                        bestX = lx;
+                        bestB = lb;
+                        if (hits == 0) break;
+                    }
                 }
-                c.drawText(thrLabel, Ui.dpf(20), base, pThr);
-            }
-            if (seg.length < v.length * 4) seg = new float[v.length * 4];
-            int sn = 0;
-            for (int i = 1; i < v.length; i++) {
-                if (Float.isNaN(v[i - 1]) || Float.isNaN(v[i])) continue;
-                seg[sn++] = x(i - 1);
-                seg[sn++] = y(v[i - 1]);
-                seg[sn++] = x(i);
-                seg[sn++] = y(v[i]);
+                c.drawText(thrLabel, bestX + tw / 2f, bestB, pThrC);
             }
             if (sn > 0) c.drawLines(seg, 0, sn, ln);
-            mark[0] = 0;
-            mark[1] = iMax;
-            mark[2] = iMin;
             for (int k = 0; k < mark.length; k++) {
+                if (!markOn[k]) continue;
                 int i = mark[k];
-                if (i < 0 || i >= v.length || Float.isNaN(v[i])) continue;
-                if (k > 0 && i == 0) continue;
-                if (k == 2 && i == iMax) continue;
                 float px = x(i), py = y(v[i]);
                 c.drawCircle(px, py, Ui.dpf(3.5f), dot);
                 if (i == 0) c.drawCircle(px, py, Ui.dpf(1.5f), hole);
-                boolean below = k == 2 && i != 0;
-                c.drawText(fmt(v[i]), px, below ? py + Ui.dpf(16) : py - Ui.dpf(8), pVal);
+                c.drawText(fmt(v[i]), px, markB[k], pVal);
             }
             float by = getHeight() - Ui.dpf(6);
             for (int i = 0; i < t.length && i < v.length; i += 3) {
