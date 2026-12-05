@@ -238,7 +238,7 @@ public final class DetailActivity extends BaseActivity {
         private final Paint dot = Ui.fill(Ui.WHITE), hole = Ui.fill(Ui.BLACK);
         private final TextPaint pVal = Ui.text(12, Ui.WHITE, Ui.medium, Paint.Align.CENTER);
         private final TextPaint pAxis = Ui.text(11, Ui.TER, Ui.regular, Paint.Align.CENTER);
-        private final TextPaint pThr = Ui.text(10, Ui.SEC, Ui.regular, Paint.Align.RIGHT);
+        private final TextPaint pThr = Ui.text(10, Ui.SEC, Ui.regular, Paint.Align.LEFT);   // 12-05 使用者：門檻字一律放左邊 (放右上會和最高點的數字疊在一起)
         /** 折線、門檻虛線的線段 (EVO：4.x 的 drawPath／DashPathEffect 走 CPU，改 drawLines)。 */
         private float[] seg = new float[0], dashSeg = new float[0];
         private int dashN = -1, dashW;
@@ -317,7 +317,15 @@ public final class DetailActivity extends BaseActivity {
                 c.translate(0, ty);
                 if (dashN > 0) c.drawLines(dashSeg, 0, dashN, dash);
                 c.restore();
-                c.drawText(thrLabel, getWidth() - Ui.dpf(20), ty - Ui.dpf(4), pThr);
+                // 左邊第一個點 (現在) 的數字剛好在門檻線附近時，門檻字改放線的下面，不要疊在一起
+                float base = ty - Ui.dpf(4);
+                if (v.length > 0 && !Float.isNaN(v[0])) {
+                    float nb = y(v[0]) - Ui.dpf(8), nw = pVal.measureText(fmt(v[0])) / 2f;
+                    boolean xHit = x(0) - nw < Ui.dpf(20) + pThr.measureText(thrLabel) + Ui.dpf(4);
+                    boolean yHit = Math.abs(nb - base) < (pVal.descent() - pVal.ascent());
+                    if (xHit && yHit) base = ty + Ui.dpf(4) - pThr.ascent();
+                }
+                c.drawText(thrLabel, Ui.dpf(20), base, pThr);
             }
             if (seg.length < v.length * 4) seg = new float[v.length * 4];
             int sn = 0;

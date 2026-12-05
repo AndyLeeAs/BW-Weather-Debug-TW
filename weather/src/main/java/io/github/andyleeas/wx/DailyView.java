@@ -91,7 +91,8 @@ final class DailyView extends View {
 
     private float barW() { return Ui.dpf(92); }
 
-    private float popRight() { return barRight() - barW() - Ui.dpf(48); }
+    /** 降雨欄的右緣：12-05 使用者要往左 8dp (原本 48dp)，和最低溫拉開到約 16dp。 */
+    private float popRight() { return barRight() - barW() - Ui.dpf(56); }
 
     private void layoutText() {
         int n = w.dT.length;
@@ -107,7 +108,9 @@ final class DailyView extends View {
         mx = new String[n];
         lo = Float.MAX_VALUE;
         hi = -Float.MAX_VALUE;
-        float textW = popRight() - Ui.dpf(52) - P;
+        // 收起時描述 (灰色小字) 寫到降雨欄左邊為止：留「100%」＋雨滴＋8dp 的空 (照字型量，字放大也不會疊)
+        float popW = pPopHi.measureText("100%") + Ui.dpf(7) + Ui.dpf(3.6f) + Ui.dpf(8);
+        float textW = popRight() - popW - P;
         for (int i = 0; i < n; i++) {
             day[i] = i == 0 ? "Today" : Fmt.DOW[Fmt.dow(w.dT[i] + 43200)];   // 英文 Tomorrow 太長，窄螢幕會壓到降雨機率
             String t = w.dText[i] == null ? "" : w.dText[i];

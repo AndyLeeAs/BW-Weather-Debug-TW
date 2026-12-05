@@ -11,6 +11,10 @@ import android.view.View;
  * 24 小時：溫度折線／降雨機率（3 小時區間）／預估雨量 mm/h 長條。
  * 機率和雨量分開畫，才看得出「機率高但只是毛毛雨」與「機率不高但一下就是大雨」的差別（標準 2）。
  * 放在 HorizontalScrollView 裡，整條只在資料變更時重畫一次。
+ *
+ * 12-05 使用者選的 (選樣頁「天氣：其他擠字與截斷」)：
+ * - 「Rain chance」「Rain mm/h」小字放在那一排的上面 (原本畫在最左邊 2dp，第一段很短時數字壓在上面)。
+ * - 降雨機率的數字太近會打架時上下錯開：數字比較高的那個抬到上一層 (用高度避開，不藏數字)。
  */
 final class HourlyView extends View {
     private Wx w;
@@ -32,6 +36,10 @@ final class HourlyView extends View {
     private final float[] seg = new float[24 * 4];
     private final String[] hourLabel = new String[24], tempLabel = new String[24], mmLabel = new String[24];
     private String[] popLabel = new String[0];
+    /** 每一段降雨機率：要不要畫 (括號太短不畫)、數字中心 x、要不要抬到上一層。 */
+    private boolean[] popOn = new boolean[0], popUp = new boolean[0];
+    private float[] popX = new float[0];
+    private boolean anyUp;
     private float tMin, tMax;
 
     HourlyView(Context c) { super(c); }
@@ -63,12 +71,13 @@ final class HourlyView extends View {
         int n = w == null ? 24 : Math.min(24, w.hT.length);
         // 欄寬至少容得下「現在」與「-10°」再加左右各 7dp，字型放大時不互相擠到
         colW = Math.max(Ui.dpf(46), Math.max(pHourNow.measureText("Now"), pTemp.measureText("-10°")) + Ui.dpf(14));
+        layoutPop();
         layoutRows();
         setMeasuredDimension((int) (Ui.dpf(20) * 2 + n * colW), (int) Math.ceil(height));
     }
 
     // 每一排的位置依字高往下累加（間距 4／8／12／16dp），不寫死
-    private float yHour, tTop, tBot, popBase, bracketY, barMax, barBase, height;
+    private float yHour, tTop, tBot, popLblBase, popUpBase, popBase, bracketY, mmLblBase, barMax, barBase, height;
 
     private static float lh(Paint p) { return p.descent() - p.ascent(); }
 
@@ -76,14 +85,66 @@ final class HourlyView extends View {
         yHour = Ui.dpf(4);
         tTop = yHour + lh(pHour) + Ui.dpf(12) + lh(pTemp) + Ui.dpf(4);   // 最高點上方還放得下溫度數字
         tBot = tTop + Ui.dpf(32);
-        popBase = tBot + Ui.dpf(4) + Ui.dpf(16) - pPop.ascent();
+        // 「Rain chance」小字 → (有錯開時) 上一層數字 → 數字 → 括號
+        float y = tBot + Ui.dpf(4) + Ui.dpf(12);
+        popLblBase = y - pRow.ascent();
+        y += lh(pRow) + Ui.dpf(4);
+        if (anyUp) {
+            popUpBase = y - pPopHi.ascent();
+            y += lh(pPopHi) + Ui.dpf(2);
+        }
+        popBase = y - pPop.ascent();
         bracketY = popBase + pPop.descent() + Ui.dpf(4);
+        // 「Rain mm/h」小字 → 長條上的數字 → 長條
+        y = bracketY + Ui.dpf(12);
+        mmLblBase = y - pRow.ascent();
+        y += lh(pRow) + Ui.dpf(4);
         barMax = Ui.dpf(40);
-        barBase = bracketY + Ui.dpf(12) + lh(pMm) + Ui.dpf(4) + barMax;
+        barBase = y + lh(pMm) + Ui.dpf(4) + barMax;
         height = barBase + Ui.dpf(8);
     }
 
     private float x(int i) { return Ui.dpf(20) + i * colW + colW / 2; }
+
+    /**
+     * 降雨機率數字的位置：括號太短 (< 10dp) 不畫；相鄰兩個數字之間不到 4dp 就把數字比較高的抬到上一層
+     * (一樣高就抬後面那個)。上一層也撞到前一個抬上去的，就讓這個留在下面、前一個不動 (很少見)。
+     */
+    private void layoutPop() {
+        int m = w == null ? 0 : w.pV.length;
+        popOn = new boolean[m];
+        popUp = new boolean[m];
+        popX = new float[m];
+        anyUp = false;
+        if (w == null) return;
+        int n = Math.min(24, w.hT.length);
+        float left = Ui.dpf(20), right = Ui.dpf(20) + n * colW, gap = Ui.dpf(4);
+        int prev = -1, prevUp = -1;
+        for (int i = 0; i < m; i++) {
+            float x0 = Math.max(left, xt(w.pS[i])) + Ui.dpf(3);
+            float x1 = Math.min(right, xt(w.pE[i])) - Ui.dpf(3);
+            if (x1 - x0 < Ui.dpf(10)) continue;
+            popOn[i] = true;
+            popX[i] = (x0 + x1) / 2;
+            if (prev >= 0 && !popUp[prev]) {
+                float a = popX[prev] + half(prev), b = popX[i] - half(i);
+                if (b - a < gap) {
+                    int up = w.pV[prev] > w.pV[i] ? prev : i;
+                    boolean clash = prevUp >= 0 && popX[up] - half(up) - (popX[prevUp] + half(prevUp)) < gap;
+                    if (!clash) {
+                        popUp[up] = true;
+                        prevUp = up;
+                        anyUp = true;
+                    }
+                }
+            }
+            prev = i;
+        }
+    }
+
+    private float half(int i) {
+        return (w.pV[i] >= 50 ? pPopHi : pPop).measureText(popLabel[i]) / 2;
+    }
 
     /** 時間 → x（欄位左緣為該小時起點）。 */
     private float xt(long t) {
@@ -127,16 +188,16 @@ final class HourlyView extends View {
 
         // 降雨機率：每個區間一段括號，數字置中
         float left = Ui.dpf(20), right = Ui.dpf(20) + n * colW;
-        for (int i = 0; i < w.pV.length; i++) {
+        for (int i = 0; i < w.pV.length && i < popOn.length; i++) {
+            if (!popOn[i]) continue;
             float x0 = Math.max(left, xt(w.pS[i])) + Ui.dpf(3);
             float x1 = Math.min(right, xt(w.pE[i])) - Ui.dpf(3);
-            if (x1 - x0 < Ui.dpf(10)) continue;
             float yb = bracketY;
             c.drawLine(x0, yb, x1, yb, bracket);
             c.drawLine(x0, yb, x0, yb - Ui.dpf(4), bracket);
             c.drawLine(x1, yb, x1, yb - Ui.dpf(4), bracket);
             TextPaint p = w.pV[i] >= 50 ? pPopHi : pPop;
-            c.drawText(popLabel[i], (x0 + x1) / 2, popBase, p);
+            c.drawText(popLabel[i], popX[i], popUp[i] ? popUpBase : popBase, p);
         }
 
         // 雨量 mm/h：對數高度，0.1 mm 以下只畫一個點
@@ -153,7 +214,7 @@ final class HourlyView extends View {
             c.drawRect(x(i) - bw / 2, barBase - h, x(i) + bw / 2, barBase, bar);
             c.drawText(mmLabel[i], x(i), barBase - h - Ui.dpf(4) - pMm.descent(), pMm);
         }
-        c.drawText("Rain", Ui.dpf(2), popBase, pRow);
-        c.drawText("mm/h", Ui.dpf(2), barBase, pRow);
+        c.drawText("Rain chance", Ui.dpf(20), popLblBase, pRow);
+        c.drawText("Rain mm/h", Ui.dpf(20), mmLblBase, pRow);
     }
 }

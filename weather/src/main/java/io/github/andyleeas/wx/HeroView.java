@@ -4,6 +4,8 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.text.Layout;
+import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.MotionEvent;
@@ -34,6 +36,8 @@ final class HeroView extends View {
     private final TextPaint pTag = Ui.text(12, Ui.SEC, Ui.medium, Paint.Align.LEFT);
     private final TextPaint pTagInv = Ui.text(12, Ui.BLACK, Ui.medium, Paint.Align.LEFT);
     private final TextPaint pWarn = Ui.text(14, Ui.BLACK, Ui.medium, Paint.Align.LEFT);
+    /** 特報白條第二行 (截止時間)：黑字 60%。12-05 使用者選「白條固定兩行：名稱一行、截止時間小字一行」。 */
+    private final TextPaint pWarnSub = Ui.text(11, 0x99000000 | (Ui.BLACK & 0xFFFFFF), Ui.regular, Paint.Align.LEFT);
     private final Paint fWhite = Ui.fill(Ui.WHITE);
     private final Paint line = Ui.stroke(Ui.LINE, 1);
     private final RectF r = new RectF();
@@ -41,11 +45,19 @@ final class HeroView extends View {
     // 排好的字
     private String sTemp = "--°", sCond = "", sFeels = "", sToday = "", sNowSrc = "";
     private String sRain = "", sRainSrc = "", sPast = "", sPastSrc = "";
-    private final String[] warn = new String[2];
+    private final String[] warn = new String[2], warnSub = new String[2];
     private final String[] cLabel = new String[4], cVal = new String[4], cUnit = new String[4], cTag = new String[4], cSrc = new String[4];
     private final boolean[] cHot = new boolean[4];
 
     private final float P = Ui.dpf(20);
+
+    // 12-05 使用者選「點一下展開 (同 7 days)」：大字旁邊的天氣描述被「…」切掉時，點那一欄展開成多行，下面的體感、今日往下移
+    private String sCondFull;
+    private StaticLayout condLayout;   // 展開時的排版 (沒被切掉是 null)
+    private boolean condOpen, condPressed;
+    private float condT, sideH;
+    private android.animation.ValueAnimator condAnim;
+    private float downX, downY;
 
     HeroView(Context c) {
         super(c);
@@ -66,12 +78,26 @@ final class HeroView extends View {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN: {
                 int i = cellAt(e.getX(), e.getY());
+                if (i < 0 && inCond(e.getX(), e.getY())) {
+                    condPressed = true;
+                    downX = e.getX();
+                    downY = e.getY();
+                    invalidate();
+                    return true;
+                }
                 if (i < 0) return false;
                 pressed = i;
                 invalidate();
                 return true;
             }
             case MotionEvent.ACTION_UP: {
+                if (condPressed) {
+                    condPressed = false;
+                    invalidate();
+                    playSoundEffect(android.view.SoundEffectConstants.CLICK);
+                    toggleCond();
+                    return true;
+                }
                 int i = cellAt(e.getX(), e.getY());
                 boolean hit = i == pressed && i >= 0;
                 pressed = -1;
@@ -80,9 +106,14 @@ final class HeroView extends View {
                 return true;
             }
             case MotionEvent.ACTION_MOVE:
+                if (condPressed && (Math.abs(e.getX() - downX) > Ui.dpf(8) || Math.abs(e.getY() - downY) > Ui.dpf(8))) {
+                    condPressed = false;
+                    invalidate();
+                }
                 if (pressed >= 0 && cellAt(e.getX(), e.getY()) != pressed) { pressed = -1; invalidate(); }
                 return true;
             case MotionEvent.ACTION_CANCEL:
+                condPressed = false;
                 pressed = -1;
                 invalidate();
                 return true;
@@ -90,8 +121,36 @@ final class HeroView extends View {
         return super.onTouchEvent(e);
     }
 
+    /** 描述那一欄 (天氣、體感、今日；上下左右多 8dp)，只有描述被切掉時才能點。 */
+    private boolean inCond(float x, float y) {
+        if (condLayout == null) return false;
+        float top = sideY + shift;
+        return x >= sideX - Ui.dpf(8) && y >= top - Ui.dpf(8) && y <= top + sideH + Ui.dpf(8);
+    }
+
+    private float condH() {
+        float c = lh(pCond);
+        return condLayout == null || condT <= 0 ? c : c + (condLayout.getHeight() - c) * condT;
+    }
+
+    private void toggleCond() {
+        condOpen = !condOpen;
+        if (condAnim != null) condAnim.cancel();
+        condAnim = android.animation.ValueAnimator.ofFloat(condT, condOpen ? 1f : 0f);
+        condAnim.setDuration(220);
+        condAnim.setInterpolator(Fold.curve());
+        condAnim.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+            @Override public void onAnimationUpdate(android.animation.ValueAnimator a) {
+                condT = (Float) a.getAnimatedValue();
+                requestLayout();
+                invalidate();
+            }
+        });
+        condAnim.start();
+    }
+
     // 特報白條的過渡：白條數量改變時，舊的淡出、新的淡入，下面的內容平滑上下移，不會一下跳開
-    private final String[] oldWarn = new String[2];
+    private final String[] oldWarn = new String[2], oldWarnSub = new String[2];
     private float warnT = 1f, shift;
     private android.animation.ValueAnimator warnAnim;
 
@@ -108,13 +167,17 @@ final class HeroView extends View {
 
     void setWx(Wx w) {
         this.w = w;
-        String o0 = warn[0], o1 = warn[1];
+        String o0 = warn[0], o1 = warn[1], u0 = warnSub[0], u1 = warnSub[1];
+        String oc = sCondFull;
         int oldN = count(warn);
         layoutText();
-        boolean changed = !eq(o0, warn[0]) || !eq(o1, warn[1]);
+        if (!eq(oc, sCondFull)) { if (condAnim != null) condAnim.cancel(); condOpen = false; condT = 0; }   // 描述換了就收起
+        boolean changed = !eq(o0, warn[0]) || !eq(o1, warn[1]) || !eq(u0, warnSub[0]) || !eq(u1, warnSub[1]);
         if (changed && getHeight() > 0 && isShown()) {
             oldWarn[0] = o0;
             oldWarn[1] = o1;
+            oldWarnSub[0] = u0;
+            oldWarnSub[1] = u1;
             final float from = warnArea(oldN) - warnArea(count(warn));
             if (warnAnim != null) warnAnim.cancel();
             warnAnim = android.animation.ValueAnimator.ofFloat(0f, 1f);
@@ -151,16 +214,22 @@ final class HeroView extends View {
         int W = getWidth() > 0 ? getWidth() : Ui.screenW;
         float inner = W - 2 * P;
         warn[0] = warn[1] = null;
+        warnSub[0] = warnSub[1] = null;
         if (w == null) return;
         for (int i = 0; i < 2 && i < w.warns.size(); i++) {
             Cwa.Warn x = w.warns.get(i);
-            warn[i] = fit(x.title() + (x.end > 0 ? "  until " + (Fmt.epochDay(x.end) == Fmt.epochDay(Fmt.nowSec()) ? "" : Fmt.md(x.end) + " ") + Fmt.hm(x.end) : ""), pWarn, inner - Ui.dpf(24));
+            warn[i] = fit(x.title(), pWarn, inner - Ui.dpf(24));
+            warnSub[i] = x.end > 0 ? fit("Until " + (Fmt.epochDay(x.end) == Fmt.epochDay(Fmt.nowSec()) ? "" : Fmt.md(x.end) + " ") + Fmt.hm(x.end), pWarnSub, inner - Ui.dpf(24)) : "";
         }
         sTemp = Fmt.deg(w.temp);
         float tempW = pTemp.measureText(sTemp);
         float side = inner - tempW - Ui.dpf(16);
         if (side < Ui.dpf(96)) side = inner; // 太窄：這一欄會改放到大字下面（見 compute）
         sCond = fit(w.text, pCond, side);
+        sCondFull = w.text;
+        condLayout = w.text != null && !sCond.equals(w.text)
+                ? new StaticLayout(w.text, pCond, Math.max(1, (int) side), Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false) : null;
+        if (condLayout == null) { condOpen = false; condT = 0; }
         sFeels = Float.isNaN(w.feels) ? "" : fit("Feels " + Fmt.deg(w.feels), pSub, side);
         sToday = w.dMax.length > 0 ? fit("Today " + Fmt.deg(w.dMin[0]) + " / " + Fmt.deg(w.dMax[0]), pSub, side) : "";
         sNowSrc = fit(w.nowSrc, pSrc, inner);
@@ -225,7 +294,8 @@ final class HeroView extends View {
         return tb.height();
     }
 
-    private float warnH() { return lh(pWarn) + Ui.dpf(16); }
+    /** 白條固定兩行：上下各 9dp、名稱、2dp、截止時間 (沒有截止時間也一樣高，名稱上下置中)。 */
+    private float warnH() { return lh(pWarn) + Ui.dpf(2) + lh(pWarnSub) + Ui.dpf(18); }
 
     private float compute(int W) {
         float inner = W - 2 * P;
@@ -240,7 +310,7 @@ final class HeroView extends View {
         float tempW = pTemp.measureText(sTemp);
         float side = Math.max(pCond.measureText(sCond),
                 Math.max(pSub.measureText(sFeels), pSub.measureText(sToday)));
-        float colH = lh(pCond);
+        float colH = condH();
         if (sFeels.length() > 0) colH += Ui.dpf(8) + lh(pSub);
         if (sToday.length() > 0) colH += Ui.dpf(4) + lh(pSub);
         sideBelow = tempW + Ui.dpf(16) + Math.min(side, Ui.dpf(96)) > inner;
@@ -253,6 +323,7 @@ final class HeroView extends View {
             sideY = y;
             y = Math.max(tempBase, y + colH);
         }
+        sideH = colH;
         y += Ui.dpf(12);
         yNowSrc = y;
         y += lh(pSrc);
@@ -283,21 +354,31 @@ final class HeroView extends View {
 
     private static boolean eq(String a, String b) { return a == null ? b == null : a.equals(b); }
 
-    private void drawWarns(Canvas c, String[] list, float alpha, int W) {
+    private void drawWarns(Canvas c, String[] list, String[] sub, float alpha, int W) {
         if (alpha <= 0.01f) return;
         int a = Math.round(255 * alpha);
         fWhite.setAlpha(a);
         pWarn.setAlpha(a);
-        float y = yWarn;
-        for (String s : list) {
+        pWarnSub.setAlpha(Math.round(0x99 * alpha));
+        float y = yWarn, h = warnH();
+        for (int i = 0; i < list.length; i++) {
+            String s = list[i];
             if (s == null) continue;
-            r.set(P, y, W - P, y + warnH());
+            r.set(P, y, W - P, y + h);
             c.drawRoundRect(r, Ui.dpf(4), Ui.dpf(4), fWhite);
-            c.drawText(s, P + Ui.dpf(12), y + warnH() / 2 - (pWarn.ascent() + pWarn.descent()) / 2, pWarn);
-            y += warnH() + Ui.dpf(8);
+            String u = sub[i];
+            if (u == null || u.length() == 0) {
+                c.drawText(s, P + Ui.dpf(12), y + h / 2 - (pWarn.ascent() + pWarn.descent()) / 2, pWarn);
+            } else {
+                float top = y + Ui.dpf(9);
+                c.drawText(s, P + Ui.dpf(12), Ui.baseline(pWarn, top), pWarn);
+                c.drawText(u, P + Ui.dpf(12), Ui.baseline(pWarnSub, top + lh(pWarn) + Ui.dpf(2)), pWarnSub);
+            }
+            y += h + Ui.dpf(8);
         }
         fWhite.setAlpha(255);
         pWarn.setAlpha(255);
+        pWarnSub.setAlpha(0x99);
     }
 
     @Override
@@ -311,16 +392,30 @@ final class HeroView extends View {
     protected void onDraw(Canvas c) {
         int W = getWidth();
         if (W != lastW) { lastW = W; compute(W); }
-        if (warnT < 1f) drawWarns(c, oldWarn, 1f - warnT, W);
-        drawWarns(c, warn, warnT, W);
+        if (warnT < 1f) drawWarns(c, oldWarn, oldWarnSub, 1f - warnT, W);
+        drawWarns(c, warn, warnSub, warnT, W);
         c.save();
         c.translate(0, shift); // 過渡中：下面整塊跟著特報區高度慢慢移動
 
         // 大字氣溫（細體左邊自帶約 4dp 字距，往左推讓視覺邊緣對齊 20dp）
         c.drawText(sTemp, P - Ui.dpf(4), tempBase, pTemp);
         float ty = sideY;
-        c.drawText(sCond, sideX, Ui.baseline(pCond, ty), pCond);
-        ty += lh(pCond);
+        if (condPressed) c.drawRect(sideX - Ui.dpf(8), ty - Ui.dpf(8), W, ty + sideH + Ui.dpf(8), fPress);
+        if (condT < 1f || condLayout == null) {
+            if (condT > 0f) pCond.setAlpha(Math.round(255 * (1f - condT)));
+            c.drawText(sCond, sideX, Ui.baseline(pCond, ty), pCond);
+            pCond.setAlpha(255);
+        }
+        if (condT > 0f && condLayout != null) {
+            pCond.setAlpha(Math.round(255 * condT));
+            c.save();
+            c.clipRect(sideX - Ui.dpf(4), ty, W, ty + condH());   // 展開途中還沒長完的部分不要壓到體感那一行
+            c.translate(sideX, ty);
+            condLayout.draw(c);
+            c.restore();
+            pCond.setAlpha(255);
+        }
+        ty += condH();
         if (sFeels.length() > 0) { ty += Ui.dpf(8); c.drawText(sFeels, sideX, Ui.baseline(pSub, ty), pSub); ty += lh(pSub); }
         if (sToday.length() > 0) { ty += Ui.dpf(4); c.drawText(sToday, sideX, Ui.baseline(pSub, ty), pSub); }
         c.drawText(sNowSrc, P, Ui.baseline(pSrc, yNowSrc), pSrc);
