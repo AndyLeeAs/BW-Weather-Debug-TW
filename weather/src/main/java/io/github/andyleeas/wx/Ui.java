@@ -161,6 +161,20 @@ final class Ui {
     /** 讓文字頂端對齊 top 的基線。 */
     static float baseline(Paint p, float top) { return top - p.ascent(); }
 
+    private static final android.graphics.Rect inkR = new android.graphics.Rect();
+
+    /**
+     * 靠右對齊時要補的位移：Align.RIGHT 對齊的是字的「前進寬度」，最後一個字右邊還有一段空白 (右側距)，
+     * 而且這段空白跟著字級變大。10sp 的標題和 16sp 的數字靠同一個 x 對齊，看得到的右緣會差 0.5～1dp。
+     * 畫在 x + inkRight(...) 就是讓「看得到的筆畫」右緣落在 x。12-05 7 days 標題和數字對不齊時加的。
+     * 會配置物件 (getTextBounds)，要在排版時先算好，不要在 onDraw 裡叫。
+     */
+    static float inkRight(Paint p, String s) {
+        if (s == null || s.length() == 0) return 0;
+        p.getTextBounds(s, 0, s.length(), inkR);
+        return p.measureText(s) - inkR.right;
+    }
+
     /**
      * drawLines 格式的線段 (x0,y0,x1,y1…，前 n 個數) 有沒有穿過長方形 (l,t,r,b)。
      * 12-05：圖上的小字 (門檻、數值) 放之前先問這裡，會被線壓到就換位置。Liang–Barsky 裁切，不配置物件。
