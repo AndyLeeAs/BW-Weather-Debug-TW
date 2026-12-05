@@ -67,6 +67,42 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
     private boolean radarLoading;
     private final HashSet<TextView> unfolded = new HashSet<>();
 
+    /**
+     * 12-05 夜 換頁 T2 (使用者選「兩頁並排跟手」)：一頁＝一整套畫面 (標題列、hero、24 小時、7 days、雷達、來源)。
+     * 共三頁：目前 (cur) 和左右隔壁 (left／right)。隔壁頁在閒著的時候先用先做好的資料 (Repo.peekAt) 填好、排好版，
+     * 換頁動畫只是把兩張已經畫好的圖並排移動，**動畫中不換資料、不重排** (原本滑出的瞬間整頁重填，SH930W 一頓)。
+     * 上面那些欄位 (place、hero、scroll…) 永遠指向目前那一頁 (`use`)，其他程式照舊用欄位。
+     */
+    private final class Pg {
+        ScrollView scroll;
+        LinearLayout content;
+        TextView place, status, hourSrc, radarSrc, dailySrc, sources;
+        PageBars dots;
+        HorizontalScrollView hourScroll;
+        HeroView hero;
+        HourlyView hourly;
+        RadarView radar;
+        DailyView daily;
+        Sec secRadar;
+        ArrayList<Sec> secs;
+        /** 這一頁目前填的資料 (隔壁頁用來判斷要不要重填)，null＝還沒填。 */
+        Wx wx;
+        int index = -2;
+    }
+
+    private Pg cur, left, right;
+    private ArrayList<Sec> building;
+    private boolean armed;
+
+    /** 讓欄位指向這一頁。 */
+    private void use(Pg p) {
+        cur = p;
+        scroll = p.scroll; content = p.content; place = p.place; status = p.status;
+        hourSrc = p.hourSrc; radarSrc = p.radarSrc; dailySrc = p.dailySrc; sources = p.sources;
+        dots = p.dots; hourScroll = p.hourScroll; hero = p.hero; hourly = p.hourly;
+        radar = p.radar; daily = p.daily; secRadar = p.secRadar;
+    }
+
     /** 可收折的段落：標題列（右側 ＋／－）＋ 內容容器（來源小字與本體），收折時整個容器做高度動畫。 */
     private final class Sec {
         final String key;
@@ -98,6 +134,16 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Ui.theme(this);   // EVO 目前固定深色 (保留呼叫，之後加淺色時用)
+        left = buildPage();
+        right = buildPage();
+        Pg main = buildPage();
+        use(main);
+        rootUp(main);
+    }
+
+    /** 建一整頁 (三頁共用同一份程式)。建的時候欄位會被指到這一頁，建完由呼叫的人 `use` 回來。 */
+    private Pg buildPage() {
+        building = new ArrayList<>();
         ScrollView sv = new ScrollView(this);
         sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         sv.setVerticalScrollBarEnabled(false);
@@ -160,11 +206,12 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         FrameLayout hf = new FrameLayout(this);
         hf.addView(head, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         dots = new PageBars(this);
+        final PageBars dd = dots;
         hf.addView(dots, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         pr.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
             @Override public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
                 float cy = hl.getTop() + pr.getTop() + pr.getHeight() / 2f;   // 地名那一行的中線 (在 hf 裡；head 在 hf 的最上面)
-                dots.setTranslationY(Math.round(cy - dots.getHeight() / 2f));
+                dd.setTranslationY(Math.round(cy - dd.getHeight() / 2f));
             }
         });
         col.addView(hf);
@@ -219,12 +266,25 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         sources.setPadding(Ui.dp(20), Ui.dp(4), Ui.dp(20), 0);
         ss.add(sources);
 
+        Pg p = new Pg();
+        p.scroll = sv; p.content = col; p.place = place; p.status = status;
+        p.hourSrc = hourSrc; p.radarSrc = radarSrc; p.dailySrc = dailySrc; p.sources = sources;
+        p.dots = dots; p.hourScroll = hourScroll; p.hero = hero; p.hourly = hourly;
+        p.radar = radar; p.daily = daily; p.secRadar = secRadar; p.secs = building;
+        return p;
+    }
+
+    private void rootUp(Pg main) {
         // 外層疊一層「<」：在第一頁繼續往右拉時顯示，拉夠放開就返回（回到 Launcher）
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
         root.setBackgroundColor(Ui.BLACK); // 下拉時內容往下移，露出來的地方也是黑的
         getWindow().setBackgroundDrawable(null);   // 12-02：root 已經畫黑底，視窗背景再畫一次是白費 (4.x 的 GPU 填色很吃力)
-        root.addView(sv);
-        scroll = sv;
+        // 隔壁兩頁平常停在畫面外、INVISIBLE (還是會排版，換頁時不用現排)
+        for (Pg q : new Pg[]{left, right}) {
+            q.scroll.setVisibility(View.INVISIBLE);
+            root.addView(q.scroll);
+        }
+        root.addView(main.scroll);
         pullView = new PullRefresh(this);
         root.addView(pullView, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(120)));
         backPull = new BackPull(this);
@@ -265,6 +325,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         body.setOrientation(LinearLayout.VERTICAL);
         col.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         final Sec s = new Sec(key, sign, body, open);
+        if (building != null) building.add(s);
         if (key != null) {
             row.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { s.toggle(); }
@@ -375,31 +436,125 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
     private String prefetchedFor;
 
     private void prefetchNeighbors(Wx w) {
-        if (w.key == null || w.key.equals(prefetchedFor)) return;
+        if (w.key == null || w.key.equals(prefetchedFor)) { bindSpares(); return; }
         prefetchedFor = w.key;
-        ArrayList<Places.P> favs = Places.favs();
-        if (favs.isEmpty()) return;
-        int cur = Places.page(favs);
-        if (cur < 0) return;
+        int cur = Places.page(Places.favs());
+        if (cur < 0) { bindSpares(); return; }
         double[] la = new double[2], lo = new double[2];
         int n = 0;
         for (int d = -1; d <= 1; d += 2) {
-            int p = cur + d;
-            if (p < 0 || p > favs.size()) continue;
-            double a, b;
-            if (p == 0) {
-                a = Prefs.dbl("autoLat", Double.NaN);
-                b = Prefs.dbl("autoLon", Double.NaN);
-                if (Double.isNaN(a)) continue;
-            } else {
-                a = favs.get(p - 1).lat;
-                b = favs.get(p - 1).lon;
-            }
-            la[n] = a;
-            lo[n] = b;
+            double[] c = coords(cur + d);
+            if (c == null) continue;
+            la[n] = c[0];
+            lo[n] = c[1];
             n++;
         }
-        if (n > 0) Repo.prefetch(java.util.Arrays.copyOf(la, n), java.util.Arrays.copyOf(lo, n));
+        if (n > 0) Repo.prefetch(java.util.Arrays.copyOf(la, n), java.util.Arrays.copyOf(lo, n), new Runnable() {
+            @Override public void run() { bindSpares(); }
+        });
+        else bindSpares();
+    }
+
+    /** 第幾頁的座標 (0＝目前位置)，沒有這頁回 null。 */
+    private static double[] coords(int page) {
+        ArrayList<Places.P> favs = Places.favs();
+        if (page < 0 || page > favs.size()) return null;
+        if (page == 0) {
+            double a = Prefs.dbl("autoLat", Double.NaN), b = Prefs.dbl("autoLon", Double.NaN);
+            return Double.isNaN(a) ? null : new double[]{a, b};
+        }
+        Places.P p = favs.get(page - 1);
+        return new double[]{p.lat, p.lon};
+    }
+
+    /** 那一頁標題列的地名 (和 Repo.fixPlace 換過去以後的一樣，換完不會跳字)。 */
+    private static String nameOf(int page, Wx w) {
+        if (w.town != null) return w.town;
+        if (page > 0) return Places.favs().get(page - 1).name;
+        double la = Prefs.dbl("autoLat", 0), lo = Prefs.dbl("autoLon", 0);
+        String n = Geo.km(la, lo, Prefs.dbl("autoNameLat", 0), Prefs.dbl("autoNameLon", 0)) < 2 ? Prefs.str("autoName") : null;
+        return n != null ? n : (Prefs.lng("locAt") > 0 ? "Current location" : "臺北市 (no location)");
+    }
+
+    // ------------------------------------------------------------------ 隔壁頁先填好 (換頁 T2)
+    private final Runnable bindSparesR = new Runnable() {
+        @Override public void run() {
+            if (switching || dragging || armed || scrollBusy() || isFinishing()) { h.postDelayed(this, 300); return; }
+            int here = Places.page(Places.favs());
+            // 一次只填一頁 (一頁要排版幾十 ms，不要兩頁疊在同一格)
+            for (int d = -1; d <= 1; d += 2) {
+                Pg p = d < 0 ? left : right;
+                int idx = here < 0 ? -9 : here + d;
+                double[] c = here < 0 ? null : coords(idx);
+                Wx w = c == null ? null : Repo.peekAt(c[0], c[1]);
+                if (w == null) { p.wx = null; p.index = -2; continue; }
+                if (p.wx == w && p.index == idx) continue;
+                fillSpare(p, w, idx);
+                h.postDelayed(this, 120);
+                return;
+            }
+        }
+    };
+
+    private void bindSpares() {
+        h.removeCallbacks(bindSparesR);
+        h.postDelayed(bindSparesR, 250);
+    }
+
+    private void fillSpare(Pg p, Wx w, int idx) {
+        p.wx = w;
+        p.index = idx;
+        // 收折狀態跟著目前的設定 (在別頁收合了雷達、一週)
+        for (Sec x : p.secs) {
+            if (x.key == null) continue;
+            boolean want = Prefs.bool("open_" + x.key, x.open);
+            if (x.open != want) {
+                x.open = want;
+                if (x.sign != null) x.sign.set(want, false);
+                Fold.set(x.body, want);
+            }
+        }
+        bind(p, w, nameOf(idx, w), false);
+        p.radar.setMessage("Loading…");
+        dotsFor(p, idx);
+        p.scroll.scrollTo(0, 0);
+        p.hourScroll.scrollTo(0, 0);
+    }
+
+    /** 這一頁準備好了沒 (換頁 T2 用；沒好就退回舊的換頁)。 */
+    private Pg spare(int dir) {
+        Pg p = dir > 0 ? right : left;
+        int here = Places.page(Places.favs());
+        return here >= 0 && p.wx != null && p.index == here + dir ? p : null;
+    }
+
+    /** 手指開始往橫的方向動 (還沒到換頁門檻) 就先把兩邊的隔壁頁放好、建好圖層：動起來的第一格不用現建。 */
+    private void arm() {
+        if (armed) return;
+        armed = true;
+        int w = scroll.getWidth();
+        layer(true);
+        scroll.buildLayer();
+        for (int d = -1; d <= 1; d += 2) {
+            Pg p = spare(d);
+            if (p == null) continue;
+            p.scroll.setTranslationX(d * w);
+            p.scroll.setVisibility(View.VISIBLE);
+            p.scroll.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+            p.scroll.buildLayer();
+        }
+    }
+
+    /** 沒拖起來／換完頁：隔壁頁收回畫面外、放掉圖層。 */
+    private void disarm() {
+        armed = false;
+        for (Pg p : new Pg[]{left, right}) {
+            p.scroll.animate().cancel();
+            p.scroll.setVisibility(View.INVISIBLE);
+            p.scroll.setLayerType(View.LAYER_TYPE_NONE, null);
+            p.scroll.setTranslationX(0);
+        }
+        if (!switching && !dragging) layer(false);
     }
 
     /**
@@ -445,6 +600,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
                     super.dispatchTouchEvent(c);
                     c.recycle();
                 }
+                if (pulling && armed) disarm();
                 if (pulling) {
                     setPull(rubber(Math.max(0, e.getRawY() - pullStart)));
                     boolean a = pull >= pullThreshold();
@@ -455,15 +611,19 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
                 }
                 boolean hourFree = !downInHourly || (dx > 0 && hourAtLeft) || (dx < 0 && hourAtRight);
                 if (!dragging && !vertical && hourFree && !switching) {
-                    if (Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) vertical = true; // 已經在上下捲，就不換頁
-                    else if (Math.abs(dx) > slop * 1.5f && Math.abs(dx) > Math.abs(dy) * 1.5f) {
+                    if (Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) {
+                        vertical = true; // 已經在上下捲，就不換頁
+                        if (armed) disarm();
+                    } else if (Math.abs(dx) > slop * 1.5f && Math.abs(dx) > Math.abs(dy) * 1.5f) {
                         dragging = true;
-                        layer(true);
+                        arm();
                         sx += dx > 0 ? slop * 1.5f : -slop * 1.5f; // 從越過門檻那點開始跟手，不會跳一下
                         MotionEvent c = MotionEvent.obtain(e);
                         c.setAction(MotionEvent.ACTION_CANCEL); // 讓 ScrollView、四格等子元件放手
                         super.dispatchTouchEvent(c);
                         c.recycle();
+                    } else if (Math.abs(dx) > slop * 0.6f && Math.abs(dx) > Math.abs(dy)) {
+                        arm();   // 還沒到門檻、但看起來要橫拖：先放好隔壁頁、建圖層 (12-05 夜)
                     }
                 }
                 if (dragging) {
@@ -479,9 +639,21 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
                         backPull.set(raw / (slot + Ui.dpf(40)), d);
                         if (!was && backPull.armed()) content.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
                     } else if (!hasPage(d < 0 ? 1 : -1)) d *= 0.3f; // 最右頁：阻尼
+                    int w = Math.max(1, scroll.getWidth());
+                    Pg sp = pullingBack || d == 0 ? null : spare(d < 0 ? 1 : -1);
                     scroll.setTranslationX(d);
-                    scroll.setAlpha(1f - Math.min(0.6f, Math.abs(d) / Math.max(1, scroll.getWidth())));
-                    dots.setPos(Math.max(0, Places.page(Places.favs())) - d / Math.max(1, scroll.getWidth()));
+                    if (sp != null) {
+                        // T2：隔壁頁已經填好，兩頁並排跟著手指 (不淡出)
+                        scroll.setAlpha(1f);
+                        sp.scroll.setTranslationX(d + (d < 0 ? w : -w));
+                        Pg other = sp == left ? right : left;
+                        other.scroll.setTranslationX(other == right ? w : -w);
+                    } else {
+                        scroll.setAlpha(1f - Math.min(0.6f, Math.abs(d) / w));
+                        dots.setPos(Math.max(0, Places.page(Places.favs())) - d / w);
+                        left.scroll.setTranslationX(-w);
+                        right.scroll.setTranslationX(w);
+                    }
                     return true;
                 }
                 break;
@@ -489,6 +661,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 touching = false;
+                if (armed && !dragging && !switching) disarm();   // 先放好隔壁頁了，但沒拖起來
                 if (pulling) {
                     pulling = false;
                     if (pullArmed && e.getActionMasked() == MotionEvent.ACTION_UP) {
@@ -513,7 +686,9 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
                     int dir = d < 0 ? 1 : -1;
                     boolean fling = Math.abs(v) > Ui.dpf(400) && Math.signum(v) == Math.signum(d);
                     if (e.getActionMasked() == MotionEvent.ACTION_UP && hasPage(dir)
-                            && (Math.abs(d) > scroll.getWidth() * 0.25f || fling)) turnPage(dir);
+                            && (Math.abs(d) > scroll.getWidth() * 0.25f || fling)) {
+                        if (armed && spare(dir) != null) turnSide(dir, v); else turnPage(dir);
+                    }
                     else if (pullingBack && backPull.armed() && e.getActionMasked() == MotionEvent.ACTION_UP) {
                         backPull.hide();
                         settle();
@@ -586,11 +761,61 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
 
     /** 沒換頁：彈回原位。 */
     private void settle() {
+        int w = scroll.getWidth();
+        if (left.scroll.getVisibility() == View.VISIBLE) left.scroll.animate().translationX(-w).setDuration(200).setInterpolator(Fold.curve()).start();
+        if (right.scroll.getVisibility() == View.VISIBLE) right.scroll.animate().translationX(w).setDuration(200).setInterpolator(Fold.curve()).start();
         scroll.animate().translationX(0).alpha(1f).setDuration(200).setInterpolator(Fold.curve())
                 .withEndAction(new Runnable() {
-                    @Override public void run() { if (!switching && !dragging) layer(false); }
+                    @Override public void run() { if (!switching && !dragging) disarm(); }
                 }).start();
         dots.animateTo(Math.max(0, Places.page(Places.favs())), 200);
+    }
+
+    /**
+     * 換頁 T2 (12-05 夜，使用者在選樣頁選的「兩頁並排跟手」)：隔壁頁早就填好、建好圖層，
+     * 放手後兩頁一起滑到定位，動畫中不換資料。滑定以後才切地點、輪換三頁，被換下來的那頁就是反方向的隔壁頁 (不用重填)。
+     */
+    private void turnSide(final int dir, float v) {
+        final Pg np = spare(dir), op = cur;
+        final int here = Places.page(Places.favs());
+        final float w = Math.max(1, scroll.getWidth());
+        switching = true;
+        Pg other = np == left ? right : left;
+        other.scroll.setVisibility(View.INVISIBLE);
+        float from = scroll.getTranslationX();
+        // 剩下的距離越短越快；甩得快也快一點
+        float left01 = 1f - Math.min(1f, Math.abs(from) / w);
+        long ms = (long) Math.max(140, Math.min(320, 320 * left01 * (Math.abs(v) > Ui.dpf(1200) ? 0.7f : 1f)));
+        android.view.animation.Interpolator ip = new android.view.animation.DecelerateInterpolator(1.6f);
+        op.scroll.animate().translationX(-dir * w).alpha(1f).setDuration(ms).setInterpolator(ip).start();
+        np.scroll.animate().translationX(0).setDuration(ms).setInterpolator(ip).withEndAction(new Runnable() {
+            @Override public void run() { landed(dir, here, np, op); }
+        }).start();
+    }
+
+    private void landed(int dir, int here, Pg np, Pg op) {
+        ArrayList<Places.P> favs = Places.favs();
+        int next = here + dir;
+        if (next == 0) Places.applyAuto(); else Places.apply(favs.get(next - 1));
+        Pg stale = np == right ? left : right;   // 反方向的那頁現在離兩頁遠，要重填
+        if (dir > 0) { left = op; right = stale; } else { right = op; left = stale; }
+        stale.wx = null;
+        stale.index = -2;
+        op.index = here;   // 剛剛的目前頁＝反方向的隔壁頁，資料不用動
+        use(np);
+        op.radar.stop();
+        op.radar.setFrames(null, new Bitmap[0], new long[0], 0);   // 雷達影格只留目前那頁 (記憶體)
+        op.radar.setMessage("Loading…");
+        op.scroll.scrollTo(0, 0);
+        switching = false;
+        disarm();
+        np.scroll.setAlpha(1f);
+        Wx ready = Repo.peek();
+        if (ready == null) ready = np.wx;
+        Repo.adopt(ready);
+        prefetchedFor = null;
+        afterTurn();   // 更新、雷達、頁碼
+        prefetchNeighbors(ready);   // 新的隔壁頁 (反方向那頁) 在閒著時重填
     }
 
     /** 換頁時等新地點的快取：onWx 收到就滑進來，最多等 SLIDE_WAIT。 */
@@ -607,6 +832,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         final float w = scroll.getWidth();
         switching = true;
         layer(true);
+        for (Pg q : new Pg[]{left, right}) q.scroll.setVisibility(View.INVISIBLE);   // 舊的換頁：隔壁頁不出現
         dots.animateTo(next, 420);
         // 2026-12-01 使用者：「滑了全黑才又突然顯示」→ 從手指放開的位置接著滑出一小段就換 (不滑到底、不等)，
         // 新頁用先做好的資料 (Repo.peek) 立刻填好，從另一邊減速滑進來；整段約 0.4 秒、不停頓。
@@ -631,7 +857,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
                                         .withEndAction(new Runnable() {
                                             @Override public void run() {
                                                 switching = false;
-                                                layer(false);
+                                                disarm();
                                                 if (ready != null) {
                                                     Repo.loadCachedAsync();   // 先做好的資料可能是幾分鐘前的：讀一次最新的快取
                                                     afterTurn();
@@ -651,13 +877,18 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
     }
 
     private void paintDots() {
+        int cur = Places.page(Places.favs());
+        dotsFor(this.cur, switching ? Float.NaN : (cur < 0 ? -1f : cur));   // 換頁動畫中由動畫負責；手動地點但不在常用裡：沒有一條亮起
+        bindSpares();   // 常用增刪過：隔壁頁可能換人
+    }
+
+    private void dotsFor(Pg p, float pos) {
         ArrayList<Places.P> favs = Places.favs();
-        dots.setCount(favs.size() + 1);   // 只有目前位置時是一個定位箭頭
+        p.dots.setCount(favs.size() + 1);   // 只有目前位置時是一個定位箭頭
         // 指示器在畫面正中間：地名 (左邊 20dp 起) ＋下箭頭 (24dp) 要停在指示器左邊 6dp
-        place.setMaxWidth(Math.max(Ui.dp(80), Math.round(Ui.screenW / 2f - dots.want() / 2f) - Ui.dp(20 + 24 + 6)));
-        int cur = Places.page(favs);
-        if (!switching) dots.setPos(cur < 0 ? -1f : cur); // 換頁動畫中由動畫負責；手動地點但不在常用裡：沒有一條亮起
-        dots.setVisibility(View.VISIBLE);
+        p.place.setMaxWidth(Math.max(Ui.dp(80), Math.round(Ui.screenW / 2f - p.dots.want() / 2f) - Ui.dp(20 + 24 + 6)));
+        if (!Float.isNaN(pos)) p.dots.setPos(pos);
+        p.dots.setVisibility(View.VISIBLE);
     }
 
     /** 上次定位的時間 (onResume 1 分鐘內不重複)。 */
@@ -721,6 +952,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         if (radarLoading) return;
         radarLoading = true;
         final boolean full = secRadar.open;
+        final RadarView rv = radar;   // 載入途中換了頁：結果不貼到新的那頁
         final double lat = Prefs.dbl("lat", Repo.DEF_LAT), lon = Prefs.dbl("lon", Repo.DEF_LON);
         if (full) radar.setMessage("Loading…");
         radarIo.execute(new Runnable() {
@@ -748,6 +980,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
                     @Override public void run() {
                         radarLoading = false;
                         if (isFinishing()) return;
+                        if (rv != radar) { if (needRadar()) loadRadar(); return; }
                         if (fe != null || fx == null) {
                             if (full) radar.setMessage(fe == null ? "Couldn't load" : fe);
                             return;
@@ -778,7 +1011,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         @Override public void run() {
             Wx w = pendingWx;
             if (w == null) return;
-            if (scrollBusy()) { h.postDelayed(this, 150); return; }
+            if (scrollBusy() || switching) { h.postDelayed(this, 150); return; }
             pendingWx = null;
             applyWx(w);
         }
@@ -795,6 +1028,12 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
      */
     @Override
     public void onWx(Wx w) {
+        if (switching && slideIn == null) {   // T2 換頁動畫中：不重填畫面 (滑定後地點換了，舊地點的結果會被丟掉)
+            pendingWx = w;
+            h.removeCallbacks(applyPending);
+            h.postDelayed(applyPending, 150);
+            return;
+        }
         if (!switching && slideIn == null && scrollBusy()) {
             pendingWx = w;
             h.removeCallbacks(applyPending);
@@ -816,24 +1055,30 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         if (!switching) prefetchNeighbors(w);
         // 下拉觸發的更新：看到 Repo 真的開始同步、再看到同步結束，才算完成
         if (pullBusy && Repo.syncs > pullSyncs && !Repo.busy) finishPull(w);
-        setIfChanged(place, w.place);
+        bind(cur, w, w.place, true);
+        cur.wx = w;
+    }
+
+    /** 把資料填進一頁 (目前那頁，或閒著時先填好的隔壁頁)。 */
+    private void bind(Pg p, Wx w, String placeName, boolean main) {
+        setIfChanged(p.place, placeName);
         String s;
-        if (Repo.busy) s = Repo.progress != null ? Repo.progress : "Updating…";   // 例：CWA updated · Open-Meteo…
+        if (main && Repo.busy) s = Repo.progress != null ? Repo.progress : "Updating…";   // 例：CWA updated · Open-Meteo…
         else if (w.error != null) s = "Update failed" + (w.syncAt > 0 ? " · " + Fmt.hm(w.syncAt) : "");
         else if (w.syncAt > 0) s = "Updated " + Fmt.hm(w.syncAt);
         else s = "Not updated yet";
-        setIfChanged(status, s);
-        hero.setWx(w);
-        hourly.setWx(w);
-        daily.setWx(w);
-        setFold(hourSrc, "Temp " + w.hTempSrc + "\nChance " + w.popSrc + "\nRain " + w.hMmSrc);
-        setFold(radarSrc, "RainViewer · © OpenStreetMap © CARTO");
-        setFold(dailySrc, w.dSrc);
+        setIfChanged(p.status, s);
+        p.hero.setWx(w);
+        p.hourly.setWx(w);
+        p.daily.setWx(w);
+        setFold(p.hourSrc, "Temp " + w.hTempSrc + "\nChance " + w.popSrc + "\nRain " + w.hMmSrc);
+        setFold(p.radarSrc, "RainViewer · © OpenStreetMap © CARTO");
+        setFold(p.dailySrc, w.dSrc);
         StringBuilder b = new StringBuilder();
         // EVO：更新失敗時把每個來源失敗的原因列在最上面 (4.1 連不上時要靠這個查)
         if (w.error != null) b.append("Last update failed:\n").append(w.error).append("\n\n");
         for (String x : w.sources) b.append(x).append('\n');
-        setIfChanged(sources, b.toString().trim());
+        setIfChanged(p.sources, b.toString().trim());
     }
 
     // ------------------------------------------------------------------ 權限

@@ -128,8 +128,8 @@ final class Repo {
         return w;
     }
 
-    /** 先在背景把隔壁頁的 Wx 做好 (讀快取，不連網路)。 */
-    static void prefetch(final double[] lat, final double[] lon) {
+    /** 先在背景把隔壁頁的 Wx 做好 (讀快取，不連網路)；做好後 done 在主執行緒跑 (可為 null)。 */
+    static void prefetch(final double[] lat, final double[] lon, final Runnable done) {
         view.execute(new Runnable() {
             @Override public void run() {
                 for (int i = 0; i < lat.length; i++) {
@@ -138,8 +138,22 @@ final class Repo {
                     if (e != null && System.currentTimeMillis() - (Long) e[1] < 5 * 60 * 1000L) continue;
                     remember(build(lat[i], lon[i]));
                 }
+                if (done != null) main.post(done);
             }
         });
+    }
+
+    /** 某個座標先做好的 Wx (10 分鐘內)，沒有回 null。12-05 夜：隔壁頁先填好用 (換頁 T2)。不改動 Wx。 */
+    static Wx peekAt(double lat, double lon) {
+        Object[] e;
+        synchronized (peeks) { e = peeks.get(key(lat, lon)); }
+        if (e == null || System.currentTimeMillis() - (Long) e[1] > 10 * 60 * 1000L) return null;
+        return (Wx) e[0];
+    }
+
+    /** 換頁 T2：新頁已經填好畫面，只把它當成目前的資料，不通知 (不重填畫面)。 */
+    static void adopt(Wx w) {
+        if (here(w)) current = w;
     }
 
     /** 在主執行緒直接顯示 (換頁時用，不經過 Handler，畫面先填好再滑進來)。 */
