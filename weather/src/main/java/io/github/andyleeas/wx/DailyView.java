@@ -2,17 +2,27 @@ package io.github.andyleeas.wx;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.text.Layout;
+import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 
 /**
  * 一週：日期／天氣描述／降雨機率（雨滴＋%）／最低—最高溫度條。
  * 溫度條：灰色軌道＝這一週的最低到最高（兩端標刻度），白色段＝當天的最低到最高，
  * 所以白段越靠右越熱、越長日夜溫差越大；今天那條上的黑點是現在的氣溫。
+ *
+ * 12-05 使用者選的版本 (選樣頁「BW Weather 7 days 選樣」)：
+ * - 標題兩行：上一行 Week range，下一行 Rain／Lo／兩端刻度／Hi (原本擠在同一行，刻度和 Week range 只隔約 4dp)。
+ * - 描述太長被「…」切掉的那一列，點一下展開：日期、降雨、溫度條移到第一行，描述獨立一行用整列寬 (可換行)，
+ *   那一列往下長；再點收起。一次只開一列，開合 220ms，位置和透明度都連續變化。
  */
 final class DailyView extends View {
     private Wx w;
@@ -33,12 +43,23 @@ final class DailyView extends View {
     private final Paint nowFill = Ui.fill(Ui.BLACK), nowRing = Ui.stroke(Ui.WHITE, 1.5f);
     private final Path dropPath = new Path();
     private final RectF r = new RectF();
+    private final Paint fPress = Ui.fill(Ui.ink(0x14));
+    private final TextPaint pFull = Ui.text(11, Ui.TER, Ui.regular, Paint.Align.LEFT);
+    /** 每一列：描述有沒有被截斷、展開時整列寬的排版、展開的程度 (0～1)。 */
+    private boolean[] cut = new boolean[0];
+    private StaticLayout[] full = new StaticLayout[0];
+    private float[] open = new float[0];
+    private int target = -1, pressed = -1;
+    private android.animation.ValueAnimator anim;
+    private float downX, downY;
+    private final int slop;
     private String[] day = new String[0], text = new String[0], pop = new String[0], mn = new String[0], mx = new String[0];
     private String sLo = "", sHi = "";
     private float lo, hi;
 
     DailyView(Context c) {
         super(c);
+        slop = ViewConfiguration.get(c).getScaledTouchSlop();
         // 雨滴：高 9dp，尖端朝上，原點在底部圓心
         float s = Ui.dpf(1);
         dropPath.moveTo(0, -9 * s);
@@ -50,7 +71,12 @@ final class DailyView extends View {
     }
 
     void setWx(Wx w) {
+        boolean same = this.w != null && w != null && this.w.dT.length == w.dT.length;
         this.w = w;
+        if (!same) {   // 天數變了 (換地點) 才收起；同一地點更新時展開的那列保持展開
+            if (anim != null) anim.cancel();
+            target = -1;
+        }
         layoutText();
         requestLayout();
         invalidate();
@@ -69,6 +95,11 @@ final class DailyView extends View {
 
     private void layoutText() {
         int n = w.dT.length;
+        if (open.length != n) open = new float[n];
+        if (target >= n) target = -1;
+        cut = new boolean[n];
+        full = new StaticLayout[n];
+        int fullW = Math.max(1, Math.round((getWidth() > 0 ? getWidth() : Ui.screenW) - 2 * P));
         day = new String[n];
         text = new String[n];
         pop = new String[n];
@@ -79,7 +110,14 @@ final class DailyView extends View {
         float textW = popRight() - Ui.dpf(52) - P;
         for (int i = 0; i < n; i++) {
             day[i] = i == 0 ? "Today" : Fmt.DOW[Fmt.dow(w.dT[i] + 43200)];   // 英文 Tomorrow 太長，窄螢幕會壓到降雨機率
-            text[i] = TextUtils.ellipsize(w.dText[i], pText, Math.max(0, textW), TextUtils.TruncateAt.END).toString();
+            String t = w.dText[i] == null ? "" : w.dText[i];
+            text[i] = TextUtils.ellipsize(t, pText, Math.max(0, textW), TextUtils.TruncateAt.END).toString();
+            cut[i] = !text[i].equals(t);
+            if (cut[i]) full[i] = new StaticLayout(t, pFull, fullW, Layout.Alignment.ALIGN_NORMAL, 1f, Ui.dpf(3), false);
+            else {
+                open[i] = 0;
+                if (target == i) target = -1;
+            }
             float p = w.dPop[i];
             pop[i] = Float.isNaN(p) || p < 10 ? "" : Math.round(p) + "%";
             mn[i] = Fmt.deg(w.dMin[i]);
@@ -94,10 +132,97 @@ final class DailyView extends View {
 
     private static float lh(Paint p) { return p.descent() - p.ascent(); }
 
-    /** 列高依字高：上下各 12dp ＋ 日期 ＋ 4dp ＋ 天氣描述，最少 54dp。 */
+    /** 列高依字高：上下各 12dp ＋ 日期 ＋ 4dp ＋ 天氣描述，最少 54dp。標題兩行：Week range、4dp、欄位名稱，下面 8dp。 */
     private void layoutRows() {
         rowH = Math.max(Ui.dpf(54), Ui.dpf(24) + lh(pDay) + Ui.dpf(4) + lh(pText));
-        headH = lh(pHeadC) + Ui.dpf(12);
+        headH = 2 * lh(pHeadC) + Ui.dpf(4) + Ui.dpf(12);
+    }
+
+    /** 展開時的列高：上 12、日期、4、整列寬的描述 (可能好幾行)、下 12。 */
+    private float openH(int i) {
+        if (i >= full.length || full[i] == null) return rowH;
+        return Math.max(rowH, Ui.dpf(24) + lh(pDay) + Ui.dpf(4) + full[i].getHeight());
+    }
+
+    private float rowH(int i) {
+        float t = i < open.length ? open[i] : 0;
+        return t <= 0 ? rowH : rowH + (openH(i) - rowH) * t;
+    }
+
+    private float totalH() {
+        float h = headH + Ui.dpf(2);
+        int n = w == null ? 7 : w.dT.length;
+        for (int i = 0; i < n; i++) h += w == null ? rowH : rowH(i);
+        return h;
+    }
+
+    private int rowAt(float y) {
+        if (w == null || y < headH) return -1;
+        float top = headH;
+        for (int i = 0; i < day.length; i++) {
+            float h = rowH(i);
+            if (y < top + h) return i;
+            top += h;
+        }
+        return -1;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN: {
+                int i = rowAt(e.getY());
+                if (i < 0 || !cut[i]) return false;   // 描述沒被切掉的列不用展開
+                downX = e.getX();
+                downY = e.getY();
+                pressed = i;
+                invalidate();
+                return true;
+            }
+            case MotionEvent.ACTION_MOVE:
+                if (pressed >= 0 && (Math.abs(e.getX() - downX) > slop || Math.abs(e.getY() - downY) > slop)) {
+                    pressed = -1;
+                    invalidate();
+                }
+                return true;
+            case MotionEvent.ACTION_UP: {
+                int i = pressed;
+                pressed = -1;
+                invalidate();
+                if (i >= 0 && rowAt(e.getY()) == i) {
+                    playSoundEffect(android.view.SoundEffectConstants.CLICK);
+                    toggle(i);
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_CANCEL:
+                pressed = -1;
+                invalidate();
+                return true;
+        }
+        return super.onTouchEvent(e);
+    }
+
+    /** 點一列：展開那一列 (別列開著就同時收起)，再點同一列收起。 */
+    private void toggle(int i) {
+        target = target == i ? -1 : i;
+        if (anim != null) anim.cancel();
+        final float[] from = open.clone();
+        anim = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        anim.setDuration(220);
+        anim.setInterpolator(Fold.curve());
+        anim.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+            @Override public void onAnimationUpdate(android.animation.ValueAnimator a) {
+                float k = (Float) a.getAnimatedValue();
+                for (int j = 0; j < open.length && j < from.length; j++) {
+                    float to = j == target ? 1f : 0f;
+                    open[j] = from[j] + (to - from[j]) * k;
+                }
+                requestLayout();
+                invalidate();
+            }
+        });
+        anim.start();
     }
 
     /** 讓一行字的視覺中心落在 mid。 */
@@ -106,8 +231,7 @@ final class DailyView extends View {
     @Override
     protected void onMeasure(int wms, int hms) {
         layoutRows();
-        int n = w == null ? 7 : w.dT.length;
-        setMeasuredDimension(MeasureSpec.getSize(wms), (int) (headH + n * rowH + Ui.dpf(2)));
+        setMeasuredDimension(MeasureSpec.getSize(wms), (int) Math.ceil(totalH()));
     }
 
     private float bx(float t, float bl, float br) {
@@ -121,23 +245,43 @@ final class DailyView extends View {
         float br = barRight(), bl = br - barW();
         float popR = popRight();
 
-        // 欄位標題：降雨／低／整週刻度／高
+        // 欄位標題兩行 (12-05)：上一行 Week range 對溫度條置中；下一行 降雨／低／整週刻度 (對準條的兩端)／高
         float hy = headH - Ui.dpf(8) - pHeadC.descent();
+        c.drawText("Week range", (bl + br) / 2, hy - lh(pHeadC) - Ui.dpf(4), pHeadC);
         c.drawText("Rain", popR, hy, pHeadR);
         c.drawText("Lo", bl - Ui.dpf(10), hy, pHeadR);
         c.drawText(sLo, bl, hy, pHeadL);
-        c.drawText("Week range", (bl + br) / 2, hy, pHeadC);
         c.drawText(sHi, br, hy, pHeadR);
         c.drawText("Hi", W - P, hy, pHeadR);
 
+        float y = headH;
         for (int i = 0; i < day.length; i++) {
-            float y = headH + i * rowH;
+            float h = rowH(i), t = i < open.length ? open[i] : 0;
+            if (pressed == i) c.drawRect(0, y, W, y + h, fPress);
             c.drawLine(P, y, W - P, y, line);
-            float mid = y + rowH / 2;
-            // 日期＋天氣描述當成一組，在列中垂直置中
-            float blockTop = mid - (lh(pDay) + Ui.dpf(4) + lh(pText)) / 2;
+            // 收起：日期＋天氣描述當成一組，在列中垂直置中，數字對列的中線。
+            // 展開：日期貼上緣 12dp，數字對日期那一行，描述在下面用整列寬。兩種位置依 t 連續變化
+            float midC = y + rowH / 2;
+            float topC = midC - (lh(pDay) + Ui.dpf(4) + lh(pText)) / 2;
+            float topO = y + Ui.dpf(12);
+            float blockTop = topC + (topO - topC) * t;
+            float mid = midC + (topO + lh(pDay) / 2 - midC) * t;
             c.drawText(day[i], P, Ui.baseline(pDay, blockTop), pDay);
-            c.drawText(text[i], P, Ui.baseline(pText, blockTop + lh(pDay) + Ui.dpf(4)), pText);
+            float ty = blockTop + lh(pDay) + Ui.dpf(4);
+            if (t < 1f) {
+                if (t > 0f) pText.setAlpha(Math.round(Color.alpha(Ui.TER) * (1f - t)));
+                c.drawText(text[i], P, Ui.baseline(pText, ty), pText);
+                pText.setColor(Ui.TER);
+            }
+            if (t > 0f && i < full.length && full[i] != null) {
+                pFull.setAlpha(Math.round(Color.alpha(Ui.TER) * t));
+                c.save();
+                c.clipRect(0, y, W, y + h);   // 展開途中描述還沒長完的部分不要畫到下一列
+                c.translate(P, ty);
+                full[i].draw(c);
+                c.restore();
+                pFull.setColor(Ui.TER);
+            }
             if (pop[i].length() > 0) {
                 boolean heavy = w.dPop[i] >= 50;
                 TextPaint pp = heavy ? pPopHi : pPop;
@@ -163,6 +307,7 @@ final class DailyView extends View {
                 c.drawCircle(nx, mid, Ui.dpf(4), nowFill);
                 c.drawCircle(nx, mid, Ui.dpf(4), nowRing);
             }
+            y += h;
         }
     }
 }
