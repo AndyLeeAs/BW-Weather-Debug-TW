@@ -175,6 +175,23 @@ final class Ui {
         return p.measureText(s) - inkR.right;
     }
 
+    /** 筆畫的寬度 (不含左右空白)。排版時用，會配置物件。 */
+    static float inkWidth(Paint p, String s) {
+        if (s == null || s.length() == 0) return 0;
+        p.getTextBounds(s, 0, s.length(), inkR);
+        return inkR.width();
+    }
+
+    /**
+     * 靠左畫時，筆畫中心離原點多遠。畫在 cx - inkMid(...) (Align.LEFT) 就是讓看得到的字置中在 cx。
+     * 12-05 7 days 欄位標題置中在欄上用的；排版時算好，不要在 onDraw 裡叫。
+     */
+    static float inkMid(Paint p, String s) {
+        if (s == null || s.length() == 0) return 0;
+        p.getTextBounds(s, 0, s.length(), inkR);
+        return (inkR.left + inkR.right) / 2f;
+    }
+
     /**
      * drawLines 格式的線段 (x0,y0,x1,y1…，前 n 個數) 有沒有穿過長方形 (l,t,r,b)。
      * 12-05：圖上的小字 (門檻、數值) 放之前先問這裡，會被線壓到就換位置。Liang–Barsky 裁切，不配置物件。

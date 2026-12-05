@@ -20,10 +20,11 @@ import android.view.ViewConfiguration;
  * 所以白段越靠右越熱、越長日夜溫差越大；今天那條上的黑點是現在的氣溫。
  *
  * 12-05 使用者選的版本 (選樣頁「BW Weather 7 days 選樣」)：
- * - 標題兩行：上一行 Lo／Week range／Hi，下一行 Rain 和這一週的最低、最高 (數字在 Lo、Hi 正下方，和每天的最低／最高溫同一欄)。
- *   (12-05 晚改：原本 Lo／Hi 在第二行、整週的數字標在溫度條兩端。)
- * - 靠右的欄 (降雨、最低、最高) 標題和數字照「看得到的右緣」對齊 (`Ui.inkRight`)，不是照前進寬度：
- *   字級不同時 Align.RIGHT 的右緣會差 0.5～1dp。
+ * - 標題兩行：上一行 Rain／Lo／Week range／Hi (四個標題同一行)，下一行這一週的最低、最高 (在 Lo、Hi 正下方)。
+ *   (12-05 晚改：原本 Lo／Hi 在第二行、整週的數字標在溫度條兩端；12-05 夜 Rain 也移上來。)
+ * - 對齊 (12-05 夜，使用者截圖：標題看起來歪)：每天的數字照「看得到的右緣」靠右 (`Ui.inkRight`)；
+ *   欄位標題和整週數字**置中在那一欄上** (欄＝那一欄最寬的數字，降雨欄含雨滴)，照筆畫置中 (`Ui.inkMid`)。
+ *   原本標題也靠右：短的「Lo」疊在長的「22°」右半邊，中心差 6～8.5dp，看起來往右歪。
  * - 描述太長被「…」切掉的那一列，點一下展開：日期、降雨、溫度條移到第一行，描述獨立一行用整列寬 (可換行)，
  *   那一列往下長；再點收起。一次只開一列，開合 220ms，位置和透明度都連續變化。
  */
@@ -37,7 +38,6 @@ final class DailyView extends View {
     private final TextPaint pPopHi = Ui.text(13, Ui.WHITE, Ui.bold, Paint.Align.RIGHT);
     private final TextPaint pMin = Ui.text(16, Ui.SEC, Ui.regular, Paint.Align.RIGHT);
     private final TextPaint pMax = Ui.text(16, Ui.WHITE, Ui.regular, Paint.Align.RIGHT);
-    private final TextPaint pHeadR = Ui.text(10, Ui.TER, Ui.regular, Paint.Align.RIGHT);
     private final TextPaint pHeadC = Ui.text(10, Ui.TER, Ui.regular, Paint.Align.CENTER);
     private final Paint track = Ui.fill(Ui.FAINT), seg = Ui.fill(Ui.WHITE);
     private final Paint line = Ui.stroke(Ui.LINE, 1);
@@ -59,7 +59,9 @@ final class DailyView extends View {
     private String sLo = "", sHi = "";
     /** 靠右的字要補的位移 (`Ui.inkRight`)，排版時算好，onDraw 不量字。 */
     private float[] oPop = new float[0], oMn = new float[0], oMx = new float[0];
-    private float oRain, oLoT, oHiT, oLo, oHi;
+    /** 欄寬 (那一欄最寬的筆畫，降雨含雨滴) 和標題、整週數字的筆畫中心 (`Ui.inkMid`)。 */
+    private float wPop, wMn, wMx, cRain, cLoT, cHiT, cLo, cHi;
+    private final TextPaint pHeadL = Ui.text(10, Ui.TER, Ui.regular, Paint.Align.LEFT);
     private float lo, hi;
 
     DailyView(Context c) {
@@ -140,18 +142,30 @@ final class DailyView extends View {
             if (!Float.isNaN(w.dMax[i])) hi = Math.max(hi, w.dMax[i]);
         }
         if (lo > hi) { lo = 0; hi = 1; }
+        // 欄寬：每天的數字靠右，欄的左緣＝最寬那個的左緣。降雨：雨滴左緣到數字右緣 (同 onDraw 的位置)
+        float gap = Ui.dpf(7) + Ui.dpf(3.6f);
+        wPop = wMn = wMx = 0;
+        for (int i = 0; i < n; i++) {
+            if (pop[i].length() > 0) {
+                TextPaint pp = w.dPop[i] >= 50 ? pPopHi : pPop;
+                wPop = Math.max(wPop, pp.measureText(pop[i]) - oPop[i] + gap);
+            }
+            wMn = Math.max(wMn, Ui.inkWidth(pMin, mn[i]));
+            wMx = Math.max(wMx, Ui.inkWidth(pMax, mx[i]));
+        }
+        if (wPop == 0) wPop = pPop.measureText("20%") - Ui.inkRight(pPop, "20%") + gap;   // 這週都沒雨：照一般寬度
         sLo = Math.round(lo) + "°";
         sHi = Math.round(hi) + "°";
-        oRain = Ui.inkRight(pHeadR, "Rain");
-        oLoT = Ui.inkRight(pHeadR, "Lo");
-        oHiT = Ui.inkRight(pHeadR, "Hi");
-        oLo = Ui.inkRight(pHeadR, sLo);
-        oHi = Ui.inkRight(pHeadR, sHi);
+        cRain = Ui.inkMid(pHeadL, "Rain");
+        cLoT = Ui.inkMid(pHeadL, "Lo");
+        cHiT = Ui.inkMid(pHeadL, "Hi");
+        cLo = Ui.inkMid(pHeadL, sLo);
+        cHi = Ui.inkMid(pHeadL, sHi);
     }
 
     private static float lh(Paint p) { return p.descent() - p.ascent(); }
 
-    /** 列高依字高：上下各 12dp ＋ 日期 ＋ 4dp ＋ 天氣描述，最少 54dp。標題兩行：Lo／Week range／Hi、4dp、Rain 和整週數字，下面 8dp。 */
+    /** 列高依字高：上下各 12dp ＋ 日期 ＋ 4dp ＋ 天氣描述，最少 54dp。標題兩行：欄位名稱、4dp、整週數字，下面 8dp。 */
     private void layoutRows() {
         rowH = Math.max(Ui.dpf(54), Ui.dpf(24) + lh(pDay) + Ui.dpf(4) + lh(pText));
         headH = 2 * lh(pHeadC) + Ui.dpf(4) + Ui.dpf(12);
@@ -264,16 +278,17 @@ final class DailyView extends View {
         float br = barRight(), bl = br - barW();
         float popR = popRight();
 
-        // 欄位標題兩行 (12-05 晚)：上一行 Lo／Week range (對溫度條置中)／Hi；
-        // 下一行 Rain、這一週的最低和最高 (在 Lo、Hi 正下方)。最低欄右緣 bl-10、最高欄 W-P，和下面每天的溫度同一條線
+        // 欄位標題兩行 (12-05 夜)：上一行 Rain／Lo／Week range／Hi 同一行；下一行這一週的最低、最高。
+        // 每天的數字靠右 (最低欄右緣 bl-10、最高欄 W-P、降雨 popR)；標題和整週數字置中在那一欄 (欄＝最寬的數字)
         float minR = bl - Ui.dpf(10), maxR = W - P;
+        float xPop = popR - wPop / 2, xMn = minR - wMn / 2, xMx = maxR - wMx / 2;
         float hy = headH - Ui.dpf(8) - pHeadC.descent(), hy1 = hy - lh(pHeadC) - Ui.dpf(4);
-        c.drawText("Lo", minR + oLoT, hy1, pHeadR);
+        c.drawText("Rain", xPop - cRain, hy1, pHeadL);
+        c.drawText("Lo", xMn - cLoT, hy1, pHeadL);
         c.drawText("Week range", (bl + br) / 2, hy1, pHeadC);
-        c.drawText("Hi", maxR + oHiT, hy1, pHeadR);
-        c.drawText("Rain", popR + oRain, hy, pHeadR);
-        c.drawText(sLo, minR + oLo, hy, pHeadR);
-        c.drawText(sHi, maxR + oHi, hy, pHeadR);
+        c.drawText("Hi", xMx - cHiT, hy1, pHeadL);
+        c.drawText(sLo, xMn - cLo, hy, pHeadL);
+        c.drawText(sHi, xMx - cHi, hy, pHeadL);
 
         float y = headH;
         for (int i = 0; i < day.length; i++) {
