@@ -160,9 +160,13 @@ final class HeroView extends View {
         return n;
     }
 
-    /** 特報區佔用的高度：上方多 8dp、白條之間 8dp、下方 24dp（不要離氣溫太近）。 */
+    /**
+     * 特報區佔用的高度：白條之間 8dp、下方 24dp（不要離氣溫太近）。
+     * 12-05 使用者：有特報時上面空太多 → 拿掉白條上方原本多留的 8dp (那是頁碼還自己佔一排時，為了和頁碼拉開)；
+     * 頁碼搬到地名那一行以後，更新時間到白條和到氣溫的距離一樣 (都是 hero 上邊的 8dp＋4dp)。
+     */
     private float warnArea(int n) {
-        return n == 0 ? 0 : Ui.dpf(8) + n * warnH() + (n - 1) * Ui.dpf(8) + Ui.dpf(24);
+        return n == 0 ? 0 : n * warnH() + (n - 1) * Ui.dpf(8) + Ui.dpf(24);
     }
 
     void setWx(Wx w) {
@@ -301,7 +305,7 @@ final class HeroView extends View {
     private float compute(int W) {
         float inner = W - 2 * P;
         float y = Ui.dpf(4);
-        yWarn = y + Ui.dpf(8);
+        yWarn = y;
         y += warnArea(count(warn));
 
         // 大字氣溫：以數字頂端為列的頂端

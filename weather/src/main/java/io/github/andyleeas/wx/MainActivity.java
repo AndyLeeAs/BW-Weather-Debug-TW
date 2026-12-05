@@ -195,6 +195,13 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         dailySrc = srcText(sd);
         daily = new DailyView(this);
         sd.add(daily);
+        // 12-05 使用者：來源小字到 Week range 那一行隔太遠 → 標題兩行的第一行左邊是空的 (只有右邊的 Week range)，
+        // 看起來多空了一行。來源小字只有一行、又碰不到 Week range 時，把 Week range 和來源小字排在同一行 (7 days 往上疊)
+        dailySrc.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                shareDailyLine();
+            }
+        });
 
         // 雷達實用度較低，放在一週下面
         secRadar = section(col, "Radar", "radar", true);
@@ -249,7 +256,11 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         Fold.Sign sign = null;
         if (key != null) {
             sign = new Fold.Sign(this, open);
-            row.addView(sign, new LinearLayout.LayoutParams(Ui.dp(28), Ui.dp(28)));
+            // 12-05 使用者：有＋／－記號的段落 (7 days、Radar)，標題下面的來源小字比沒記號的 (24 hours) 遠一點
+            // → 記號 28dp 高把標題列撐高了 12dp (標題字只有約 16dp)。上下各 -6dp：記號照樣畫在中間，但不撐高標題列
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(Ui.dp(28), Ui.dp(28));
+            slp.topMargin = slp.bottomMargin = -Ui.dp(6);
+            row.addView(sign, slp);
         }
         col.addView(row);
         LinearLayout body = new LinearLayout(this);
@@ -262,6 +273,35 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
             });
         }
         return s;
+    }
+
+    /** 7 days 的 Week range 和來源小字同一行 (放得下才這樣做，見 onCreate)。 */
+    private void shareDailyLine() {
+        android.text.Layout lo = dailySrc.getLayout();
+        ViewGroup.LayoutParams p = daily.getLayoutParams();
+        if (!(p instanceof LinearLayout.LayoutParams)) return;
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) p;
+        int m = 0;
+        if (lo != null && lo.getLineCount() == 1 && dailySrc.getVisibility() == View.VISIBLE) {
+            float right = dailySrc.getPaddingLeft() + lo.getLineWidth(0);
+            if (right + Ui.dpf(12) < daily.weekLeft()) {
+                android.graphics.Paint.FontMetrics fm = dailySrc.getPaint().getFontMetrics();
+                float srcC = dailySrc.getPaddingTop() + lo.getLineBaseline(0) + (fm.ascent + fm.descent) / 2f;
+                m = Math.round(srcC - dailySrc.getHeight() - daily.weekCenter());
+            }
+        }
+        if (lp.topMargin != m) {
+            final int mm = m;
+            daily.post(new Runnable() {   // 排版途中不要再要求排版，下一輪再改
+                @Override public void run() {
+                    ViewGroup.LayoutParams q = daily.getLayoutParams();
+                    if (q instanceof LinearLayout.LayoutParams && ((LinearLayout.LayoutParams) q).topMargin != mm) {
+                        ((LinearLayout.LayoutParams) q).topMargin = mm;
+                        daily.setLayoutParams(q);
+                    }
+                }
+            });
+        }
     }
 
     /** 段落下方的來源小字：多行時只顯示第一行＋「… 展開」，點一下平滑展開，再點「收合」。 */
