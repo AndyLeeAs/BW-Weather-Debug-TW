@@ -53,7 +53,7 @@ public final class WxProvider extends ContentProvider {
             h.append(w.hT[i]).append(':').append(Math.round(w.hTemp[i] * 10f) / 10f);
             n++;
         }
-        String rain = w.rainLine();
+        String rain = w.rainMain();   // 12-05：桌面主頁一行放不下補充 (距離、方向)，只給主句
         c.addRow(new Object[]{
                 w.place,
                 f(w.temp),

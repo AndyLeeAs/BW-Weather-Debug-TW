@@ -86,7 +86,7 @@ final class Widget {
         else v.setTextViewText(R.id.w_dew, Float.isNaN(w.dew) ? "Dew --" : "Dew " + Math.round(w.dew) + "°");
         tag(v, dewTag, hot);
 
-        String rain = w.rainLine();
+        String rain = w.rainMain();   // 12-05：小工具一行放不下補充，只放主句
         if (rain.length() == 0) rain = w.text;
         v.setTextViewText(R.id.w_rain, rain);
 

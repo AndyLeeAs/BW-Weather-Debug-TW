@@ -18,6 +18,7 @@ import android.view.VelocityTracker;
 import android.view.ViewConfiguration;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -117,16 +118,16 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(Ui.dp(20), Ui.dp(8), Ui.dp(8), Ui.dp(8));
-        LinearLayout hl = new LinearLayout(this);
+        final LinearLayout hl = new LinearLayout(this);
         hl.setOrientation(LinearLayout.VERTICAL);
         // 地名與「更換」緊貼在一起；地名太長時截斷，不把「更換」擠到右邊
-        LinearLayout pr = new LinearLayout(this);
+        final LinearLayout pr = new LinearLayout(this);
         pr.setOrientation(LinearLayout.HORIZONTAL);
         pr.setGravity(Gravity.BOTTOM);
         place = Ui.tv(this, 22, Ui.WHITE, Ui.medium);
         place.setSingleLine(true);
         place.setEllipsize(TextUtils.TruncateAt.END);
-        place.setMaxWidth(Ui.screenW - Ui.dp(140));
+        place.setMaxWidth(Ui.screenW / 2 - Ui.dp(70));   // 指示器在畫面正中間，地名最多到它左邊 (paintDots 依指示器寬度再算一次)
         pr.addView(place);
         // 12-05 使用者：Change 改成下箭頭圖示 (14dp 細線、灰)，提示「點這一行換地點」
         View change = new Chevron(this);
@@ -135,12 +136,6 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         clp.leftMargin = Ui.dp(6);
         clp.rightMargin = Ui.dp(4);
         pr.addView(change, clp);
-        // 頁面指示器在地名旁邊 (12-05 使用者選的：白條＋定位箭頭，第一頁是定位箭頭；只有一個地點也顯示箭頭)
-        dots = new PageBars(this);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dlp.gravity = Gravity.CENTER_VERTICAL;
-        dlp.leftMargin = Ui.dp(2);
-        pr.addView(dots, dlp);
         pr.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 startActivityForResult(new Intent(MainActivity.this, PlaceActivity.class), PlaceActivity.REQ);
@@ -160,7 +155,19 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
             @Override public void onClick(View v) { startActivity(new Intent(MainActivity.this, SettingsActivity.class)); }
         });
         head.addView(set);
-        col.addView(head);
+        // 頁面指示器 (12-05 使用者選的：白條＋定位箭頭，第一頁是定位箭頭；只有一個地點也顯示箭頭)：
+        // 和地名同一行、在畫面正中間 (位置固定，不會因地名長短左右跳)。蓋在標題列上面，不吃觸控
+        FrameLayout hf = new FrameLayout(this);
+        hf.addView(head, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        dots = new PageBars(this);
+        hf.addView(dots, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        pr.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                float cy = hl.getTop() + pr.getTop() + pr.getHeight() / 2f;   // 地名那一行的中線 (在 hf 裡；head 在 hf 的最上面)
+                dots.setTranslationY(Math.round(cy - dots.getHeight() / 2f));
+            }
+        });
+        col.addView(hf);
 
         hero = new HeroView(this);
         hero.setOnCell(new HeroView.OnCell() {
@@ -637,7 +644,8 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
     private void paintDots() {
         ArrayList<Places.P> favs = Places.favs();
         dots.setCount(favs.size() + 1);   // 只有目前位置時是一個定位箭頭
-        place.setMaxWidth(Math.max(Ui.dp(80), Ui.screenW - Ui.dp(140) - Math.round(dots.want())));   // 地名＋下箭頭＋指示器＋Settings
+        // 指示器在畫面正中間：地名 (左邊 20dp 起) ＋下箭頭 (24dp) 要停在指示器左邊 6dp
+        place.setMaxWidth(Math.max(Ui.dp(80), Math.round(Ui.screenW / 2f - dots.want() / 2f) - Ui.dp(20 + 24 + 6)));
         int cur = Places.page(favs);
         if (!switching) dots.setPos(cur < 0 ? -1f : cur); // 換頁動畫中由動畫負責；手動地點但不在常用裡：沒有一條亮起
         dots.setVisibility(View.VISIBLE);

@@ -67,25 +67,28 @@ final class Wx {
     boolean ncValid() { return nc != null && Fmt.nowSec() - nc.base < 40 * 60; }
 
     /** 一句話回答「等一下會不會下雨」。 */
-    String rainLine() {
+    /**
+     * 「會不會下雨」分兩行 (12-05 使用者選的：一行放不下，例 No rain within 1 hr · rain 47 km SW 要約 390dp)：
+     * 主句 (大字) 和補充 (第二行小字)。小工具、桌面主頁只用主句 (一行放不下補充)。
+     */
+    String rainMain() {
         if (ncValid()) {
-            if (nc.now) {
-                String t = Fmt.rainTag(nc.mmh);
-                return "Raining now" + (t.length() > 0 ? " · " + t : "");
-            }
-            if (nc.startMin > 0) {
-                String t = Fmt.rainTag(nc.mmh);
-                return "Rain in " + nc.startMin + " min" + (t.length() > 0 ? " · " + t : "");
-            }
-            // 例：「1 小時內無雨 · 西南方 59 km 有雨」＝雷達上離你最近、會下雨的回波在西南方 59 公里
-            String s = "No rain within 1 hr";
-            if (!Float.isNaN(nc.nearKm) && nc.nearKm < 120) {
-                String d = Fmt.bearing(nc.nearDir);
-                s += " · rain " + Math.round(nc.nearKm) + " km" + (d.length() > 0 ? " " + d : "");
-            }
-            return s;
+            if (nc.now) return "Raining now";
+            if (nc.startMin > 0) return "Rain in " + nc.startMin + " min";
+            return "No rain within 1 hr";
         }
         if (!Float.isNaN(popNow)) return "Chance of rain " + Math.round(popNow) + "%";
+        return "";
+    }
+
+    /** 第二行小字：雨勢 (Heavy…)，或沒雨時離你最近的雨在哪 (Nearest rain 47 km SW)；沒有就是空字串。 */
+    String rainSub() {
+        if (!ncValid()) return "";
+        if (nc.now || nc.startMin > 0) return Fmt.rainTag(nc.mmh);
+        if (!Float.isNaN(nc.nearKm) && nc.nearKm < 120) {
+            String d = Fmt.bearing(nc.nearDir);
+            return "Nearest rain " + Math.round(nc.nearKm) + " km" + (d.length() > 0 ? " " + d : "");
+        }
         return "";
     }
 

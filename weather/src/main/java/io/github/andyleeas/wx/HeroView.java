@@ -44,7 +44,7 @@ final class HeroView extends View {
 
     // 排好的字
     private String sTemp = "--°", sCond = "", sFeels = "", sToday = "", sNowSrc = "";
-    private String sRain = "", sRainSrc = "", sPast = "", sPastSrc = "";
+    private String sRain = "", sRain2 = "", sRainSrc = "", sPast = "", sPastSrc = "";
     private final String[] warn = new String[2], warnSub = new String[2];
     private final String[] cLabel = new String[4], cVal = new String[4], cUnit = new String[4], cTag = new String[4], cSrc = new String[4];
     private final boolean[] cHot = new boolean[4];
@@ -234,7 +234,8 @@ final class HeroView extends View {
         sToday = w.dMax.length > 0 ? fit("Today " + Fmt.deg(w.dMin[0]) + " / " + Fmt.deg(w.dMax[0]), pSub, side) : "";
         sNowSrc = fit(w.nowSrc, pSrc, inner);
 
-        sRain = fit(w.rainLine(), pRain, inner);
+        sRain = fit(w.rainMain(), pRain, inner);
+        sRain2 = fit(w.rainSub(), pSub, inner);   // 12-05：補充放第二行小字
         sRainSrc = fit(w.rainLineSrc(), pSrc, inner);
         StringBuilder past = new StringBuilder();
         if (!Float.isNaN(w.rain1h)) past.append("1 hr ").append(Fmt.mm(w.rain1h)).append(" mm");
@@ -281,7 +282,7 @@ final class HeroView extends View {
     // ================================================================== 版面（依字高計算，不寫死）
     // 間距只用 4／8／12／16／24dp；每一行的位置 = 上一行底部 + 間距，字型變大也不會疊字。
     private final android.graphics.Rect tb = new android.graphics.Rect();
-    private float yWarn, yRow, tempBase, yNowSrc, yRain, yRainSrc, yPast, yPastSrc, cellH;
+    private float yWarn, yRow, tempBase, yNowSrc, yRain, yRain2, yRainSrc, yPast, yPastSrc, cellH;
     private float sideX, sideY;      // 天氣／體感／今日 那一欄的起點
     private boolean sideBelow;       // 太窄時改放到大字下面
     private int lastW = -1;
@@ -332,6 +333,10 @@ final class HeroView extends View {
         y += Ui.dpf(24);
         yRain = y;
         y += lh(pRain) + Ui.dpf(4);
+        if (sRain2.length() > 0) {
+            yRain2 = y;
+            y += lh(pSub) + Ui.dpf(4);
+        }
         yRainSrc = y;
         y += lh(pSrc);
         if (sPast.length() > 0) {
@@ -421,6 +426,7 @@ final class HeroView extends View {
         c.drawText(sNowSrc, P, Ui.baseline(pSrc, yNowSrc), pSrc);
 
         c.drawText(sRain, P, Ui.baseline(pRain, yRain), pRain);
+        if (sRain2.length() > 0) c.drawText(sRain2, P, Ui.baseline(pSub, yRain2), pSub);
         c.drawText(sRainSrc, P, Ui.baseline(pSrc, yRainSrc), pSrc);
         if (sPast.length() > 0) {
             c.drawText(sPast, P, Ui.baseline(pSub, yPast), pSub);
