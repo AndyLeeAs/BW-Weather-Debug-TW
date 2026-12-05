@@ -126,12 +126,15 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         place = Ui.tv(this, 22, Ui.WHITE, Ui.medium);
         place.setSingleLine(true);
         place.setEllipsize(TextUtils.TruncateAt.END);
-        place.setMaxWidth(Ui.screenW - Ui.dp(170));
+        place.setMaxWidth(Ui.screenW - Ui.dp(140));
         pr.addView(place);
-        TextView change = Ui.tv(this, 12, Ui.TER, Ui.regular);
-        change.setText("Change");
-        change.setPadding(Ui.dp(10), 0, Ui.dp(10), Ui.dp(3));
-        pr.addView(change);
+        // 12-05 使用者：Change 改成下箭頭圖示 (14dp 細線、灰)，提示「點這一行換地點」
+        View change = new Chevron(this);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(Ui.dp(14), Ui.dp(14));
+        clp.gravity = Gravity.CENTER_VERTICAL;
+        clp.leftMargin = Ui.dp(6);
+        clp.rightMargin = Ui.dp(4);
+        pr.addView(change, clp);
         // 頁面指示器在地名旁邊 (12-05 使用者選的：白條＋定位箭頭，第一頁是定位箭頭；只有一個地點也顯示箭頭)
         dots = new PageBars(this);
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -634,7 +637,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
     private void paintDots() {
         ArrayList<Places.P> favs = Places.favs();
         dots.setCount(favs.size() + 1);   // 只有目前位置時是一個定位箭頭
-        place.setMaxWidth(Math.max(Ui.dp(80), Ui.screenW - Ui.dp(170) - Math.round(dots.want())));
+        place.setMaxWidth(Math.max(Ui.dp(80), Ui.screenW - Ui.dp(140) - Math.round(dots.want())));   // 地名＋下箭頭＋指示器＋Settings
         int cur = Places.page(favs);
         if (!switching) dots.setPos(cur < 0 ? -1f : cur); // 換頁動畫中由動畫負責；手動地點但不在常用裡：沒有一條亮起
         dots.setVisibility(View.VISIBLE);
