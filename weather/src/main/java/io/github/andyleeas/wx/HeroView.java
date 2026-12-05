@@ -166,7 +166,7 @@ final class HeroView extends View {
      * 頁碼搬到地名那一行以後，更新時間到白條和到氣溫的距離一樣 (都是 hero 上邊的 8dp＋4dp)。
      */
     private float warnArea(int n) {
-        return n == 0 ? 0 : n * warnH() + (n - 1) * Ui.dpf(8) + Ui.dpf(24);
+        return n == 0 ? 0 : n * warnH() + (n - 1) * Ui.dpf(8) + Ui.dpf(24) - Ui.dpf(4);
     }
 
     void setWx(Wx w) {
@@ -305,7 +305,7 @@ final class HeroView extends View {
     private float compute(int W) {
         float inner = W - 2 * P;
         float y = Ui.dpf(4);
-        yWarn = y;
+        yWarn = 0;   // 12-05 使用者 (SH930W)：白條還是偏下 → 貼著這一塊的頂端 (少了上面 4dp；warnArea 扣回 4dp，白條到氣溫仍是 24dp)
         y += warnArea(count(warn));
 
         // 大字氣溫：以數字頂端為列的頂端

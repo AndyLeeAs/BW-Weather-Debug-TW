@@ -228,19 +228,6 @@ final class DailyView extends View {
         anim.start();
     }
 
-    /** 標題第一行 Week range 的左緣 (MainActivity 判斷能不能和來源小字同一行)。 */
-    float weekLeft() {
-        float br = barRight(), bl = br - barW();
-        return (bl + br) / 2 - pHeadC.measureText("Week range") / 2;
-    }
-
-    /** 標題第一行 Week range 的垂直中線 (從這個 View 的頂端算)。 */
-    float weekCenter() {
-        layoutRows();
-        float b = headH - Ui.dpf(8) - pHeadC.descent() - lh(pHeadC) - Ui.dpf(4);
-        return b + (pHeadC.ascent() + pHeadC.descent()) / 2;
-    }
-
     /** 讓一行字的視覺中心落在 mid。 */
     private static float centerBase(Paint p, float mid) { return mid - (p.ascent() + p.descent()) / 2; }
 
