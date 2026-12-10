@@ -1,6 +1,6 @@
 # CLAUDE.md：BW-Weather-Debug-TW
 
-公開 repo。台灣天氣 App「BW Weather」，Android 4.1 (API 16) 以上。
+公開 repo，程式 GPL-3.0 (12-10 使用者選，`LICENSE`)。台灣天氣 App「BW Weather」，Android 4.1 (API 16) 以上。
 
 - **程式的正本在私人 repo `AndyLeeAs/Android-4.1-EVO` 的 `weather/` 模組**，這裡是它的單獨版。要改天氣功能，先在 EVO 改，再把 `weather/` 同步過來；這裡只放和單獨出 App 有關的東西。
 - 和 EVO `weather/` 刻意不同的地方 (同步時保留)：

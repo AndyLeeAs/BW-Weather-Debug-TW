@@ -108,4 +108,6 @@
 
 ## 授權
 
-字型 [Inter](https://rsms.me/inter/) 使用 SIL Open Font License 1.1 (`weather/src/main/assets/wx_fonts/OFL.txt`)。
+- **程式**：GNU General Public License v3.0 (`LICENSE`)。可以自由使用、修改、再發布；發布修改過的版本時，也要用 GPL-3.0 公開原始碼。
+- **字型** [Inter](https://rsms.me/inter/)：SIL Open Font License 1.1 (`weather/src/main/assets/wx_fonts/OFL.txt`)。
+- **天氣資料**不在上面的授權範圍內，各自依資料提供者的條款使用 (見「資料來源」)。
