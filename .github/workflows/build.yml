@@ -5,7 +5,13 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+  # 手機上也能發布 (12-10)：Actions › Build APK › Run workflow，release 填 v0.2 之類就會建好 APK、打標籤、發 Release；空白＝只建 APK
   workflow_dispatch:
+    inputs:
+      release:
+        description: '要發布的版本 (例如 v0.2)，要和 app/build.gradle 的 versionName 一樣；空白＝只建 APK'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -67,12 +73,18 @@ jobs:
           name: BW-Weather-apk
           path: out/BW-Weather.apk
 
-      - name: Publish release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish release (tags, or Run workflow with a version)
+        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          REL: ${{ github.event.inputs.release }}
         run: |
+          # 推 v* 標籤時用標籤名；手動 Run workflow 時用填的版本，順便在這個 commit 打標籤
+          T="$REL"; [ -n "$T" ] || T="$GITHUB_REF_NAME"
+          echo "$T" | grep -Eq '^v[0-9]+(\.[0-9]+)*$' || { echo "::error::版本要寫成 v0.2 這種格式：$T"; exit 1; }
+          V=$(sed -n "s/.*versionName '\(.*\)'.*/\1/p" app/build.gradle)
+          [ "v$V" = "$T" ] || { echo "::error::app/build.gradle 的 versionName 是 $V，和要發布的 $T 不一樣"; exit 1; }
           # 標題「BW Weather 0.2」；說明用 release-notes/<標籤>.md，沒寫就用 GitHub 自動產生的
-          N="release-notes/$GITHUB_REF_NAME.md"
+          N="release-notes/$T.md"
           if [ -f "$N" ]; then NOTES="--notes-file $N"; else NOTES="--generate-notes"; fi
-          gh release create "$GITHUB_REF_NAME" out/BW-Weather.apk --title "BW Weather ${GITHUB_REF_NAME#v}" $NOTES
+          gh release create "$T" out/BW-Weather.apk --target "$GITHUB_SHA" --title "BW Weather ${T#v}" $NOTES
