@@ -52,7 +52,7 @@ final class HourlyView extends View {
         for (int i = 0; i < n; i++) {
             long t = w.hT[i];
             int h = Fmt.hour(t);
-            hourLabel[i] = i == 0 ? "Now" : (h == 0 ? Fmt.DOW[Fmt.dow(t)] : (h < 10 ? "0" + h : String.valueOf(h)));
+            hourLabel[i] = i == 0 ? L.t("Now") : (h == 0 ? L.t(Fmt.DOW[Fmt.dow(t)]) : (h < 10 ? "0" + h : String.valueOf(h)));
             float v = w.hTemp[i];
             tempLabel[i] = Float.isNaN(v) ? "" : Math.round(v) + "°";
             if (!Float.isNaN(v)) { tMin = Math.min(tMin, v); tMax = Math.max(tMax, v); }
@@ -70,7 +70,7 @@ final class HourlyView extends View {
     protected void onMeasure(int wms, int hms) {
         int n = w == null ? 24 : Math.min(24, w.hT.length);
         // 欄寬至少容得下「現在」與「-10°」再加左右各 7dp，字型放大時不互相擠到
-        colW = Math.max(Ui.dpf(46), Math.max(pHourNow.measureText("Now"), pTemp.measureText("-10°")) + Ui.dpf(14));
+        colW = Math.max(Ui.dpf(46), Math.max(pHourNow.measureText(L.t("Now")), pTemp.measureText("-10°")) + Ui.dpf(14));
         layoutPop();
         layoutRows();
         setMeasuredDimension((int) (Ui.dpf(20) * 2 + n * colW), (int) Math.ceil(height));
@@ -221,7 +221,7 @@ final class HourlyView extends View {
             c.drawRect(x(i) - bw / 2, barBase - h, x(i) + bw / 2, barBase, bar);
             c.drawText(mmLabel[i], x(i), barBase - h - Ui.dpf(4) - pMm.descent(), pMm);
         }
-        c.drawText("Rain chance", Ui.dpf(20), popLblBase, pRow);
-        c.drawText("Rain mm/h", Ui.dpf(20), mmLblBase, pRow);
+        c.drawText(L.t("Rain chance"), Ui.dpf(20), popLblBase, pRow);
+        c.drawText(L.t("Rain mm/h"), Ui.dpf(20), mmLblBase, pRow);
     }
 }

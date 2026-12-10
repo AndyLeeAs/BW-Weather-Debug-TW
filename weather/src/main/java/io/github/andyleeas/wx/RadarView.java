@@ -21,7 +21,7 @@ final class RadarView extends View {
     private Bitmap[] frames = new Bitmap[0];
     private long[] times = new long[0];
     private double kmPx = 1.1;
-    private String msg = "Loading…";
+    private String msg = L.t("Loading…");
 
     private boolean playing;
     private long startMs;
@@ -39,6 +39,7 @@ final class RadarView extends View {
     private final RectF dst = new RectF(), sw = new RectF();
     private final String[] timeLabel = new String[8];
     private static final String[] LEGEND = {"Lt", "Mod", "Hvy", "Ext"};
+    private static final String[] LEGEND_ZH = {"小", "中", "大", "豪"};
     private static final int[] LEGEND_DBZ = {20, 32, 42, 52};
 
     /**
@@ -185,7 +186,7 @@ final class RadarView extends View {
         } else if (n > 0) {
             String tl = idx < timeLabel.length ? timeLabel[idx] : "";
             c.drawText(tl, left + Ui.dpf(10), dst.bottom - Ui.dpf(12), pTime);
-            if (idx == n - 1) c.drawText("latest", left + Ui.dpf(10) + pTime.measureText(tl) + Ui.dpf(6), dst.bottom - Ui.dpf(12), pSmall);
+            if (idx == n - 1) c.drawText(L.t("latest"), left + Ui.dpf(10) + pTime.measureText(tl) + Ui.dpf(6), dst.bottom - Ui.dpf(12), pSmall);
             // 灰階圖例
             float x = dst.right - Ui.dpf(10) - 4 * Ui.dpf(26);
             float y = dst.bottom - Ui.dpf(24);
@@ -194,7 +195,7 @@ final class RadarView extends View {
                 swatch.setAlpha(Math.min(255, a));
                 sw.set(x, y, x + Ui.dpf(10), y + Ui.dpf(10));
                 c.drawRect(sw, swatch);
-                c.drawText(LEGEND[i], x + Ui.dpf(13), y + Ui.dpf(9), pSmall);
+                c.drawText(L.zh() ? LEGEND_ZH[i] : LEGEND[i], x + Ui.dpf(13), y + Ui.dpf(9), pSmall);
                 x += Ui.dpf(26);
             }
         }

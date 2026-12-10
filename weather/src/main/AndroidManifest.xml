@@ -51,7 +51,7 @@
         <activity
             android:name=".SettingsActivity"
             android:process=":wx"
-            android:theme="@style/WxTheme"
+            android:theme="@style/WxTheme.Sub"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:exported="false"
             android:screenOrientation="portrait"
@@ -60,7 +60,7 @@
         <activity
             android:name=".DetailActivity"
             android:process=":wx"
-            android:theme="@style/WxTheme"
+            android:theme="@style/WxTheme.Sub"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:exported="false"
             android:screenOrientation="portrait" />
@@ -68,7 +68,7 @@
         <activity
             android:name=".PlaceActivity"
             android:process=":wx"
-            android:theme="@style/WxTheme"
+            android:theme="@style/WxTheme.Sub"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:exported="false"
             android:screenOrientation="portrait"

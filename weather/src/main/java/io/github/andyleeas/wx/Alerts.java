@@ -41,8 +41,8 @@ final class Alerts {
         if (now - Prefs.lng("nRain") < 90 * 60 * 1000L) return;
         Prefs.put("nRain", now);
         String tag = Fmt.rainTag(nc.mmh);
-        String title = "Rain in " + nc.startMin + " min";
-        String body = (tag.length() > 0 ? tag + " · about " + Fmt.one(nc.mmh) + " mm/h" : "Radar " + Fmt.hm(nc.base));
+        String title = L.p("Rain in " + nc.startMin + " min", nc.startMin + " 分鐘後下雨");
+        String body = (tag.length() > 0 ? tag + L.p(" · about ", " · 約 ") + Fmt.one(nc.mmh) + " mm/h" : L.p("Radar ", "雷達 ") + Fmt.hm(nc.base));
         show(c, ID_RAIN, title, body);
     }
 
@@ -56,14 +56,14 @@ final class Alerts {
         float mx0 = w.dMax[0], mx1 = w.dMax[1], mn0 = w.dMin[0], mn1 = w.dMin[1];
         String title = null, body = null;
         if (!Float.isNaN(mx0) && !Float.isNaN(mx1) && mx0 - mx1 >= DROP_MAX) {
-            title = "Tomorrow " + Math.round(mx0 - mx1) + "°C colder";
-            body = "High " + Fmt.deg(mx0) + " → " + Fmt.deg(mx1);
+            title = L.p("Tomorrow " + Math.round(mx0 - mx1) + "°C colder", "明天降溫 " + Math.round(mx0 - mx1) + "°C");
+            body = L.p("High ", "高溫 ") + Fmt.deg(mx0) + " → " + Fmt.deg(mx1);
         } else if (!Float.isNaN(mn0) && !Float.isNaN(mn1) && mn0 - mn1 >= DROP_MIN) {
-            title = "Tomorrow morning " + Math.round(mn0 - mn1) + "°C colder";
-            body = "Low " + Fmt.deg(mn0) + " → " + Fmt.deg(mn1);
+            title = L.p("Tomorrow morning " + Math.round(mn0 - mn1) + "°C colder", "明天早上降溫 " + Math.round(mn0 - mn1) + "°C");
+            body = L.p("Low ", "低溫 ") + Fmt.deg(mn0) + " → " + Fmt.deg(mn1);
         } else if (!Float.isNaN(mx0) && !Float.isNaN(mx1) && mx1 - mx0 >= RISE_MAX) {
-            title = "Tomorrow " + Math.round(mx1 - mx0) + "°C warmer";
-            body = "High " + Fmt.deg(mx0) + " → " + Fmt.deg(mx1);
+            title = L.p("Tomorrow " + Math.round(mx1 - mx0) + "°C warmer", "明天升溫 " + Math.round(mx1 - mx0) + "°C");
+            body = L.p("High ", "高溫 ") + Fmt.deg(mx0) + " → " + Fmt.deg(mx1);
         }
         if (title == null) return;
         Prefs.put("nTempDay", today);
@@ -81,7 +81,7 @@ final class Alerts {
             String k = x.key();
             keep.append(k).append('\n');
             if (seen.contains(k) || !Prefs.alertWarn()) continue;
-            String body = (w.county == null ? "" : w.county) + (x.end > 0 ? (w.county == null ? "" : " · ") + "until " + Fmt.md(x.end) + " " + Fmt.hm(x.end) : "");
+            String body = (w.county == null ? "" : w.county) + (x.end > 0 ? (w.county == null ? "" : " · ") + L.p("until ", "至 ") + Fmt.md(x.end) + " " + Fmt.hm(x.end) : "");
             show(c, ID_WARN + (n++), x.title(), body);
         }
         // 只保留目前仍有效的，之後同類特報再發布時會再通知
@@ -94,7 +94,7 @@ final class Alerts {
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= 26) {
             if (nm.getNotificationChannel(CH) == null) {
-                nm.createNotificationChannel(new NotificationChannel(CH, "Weather events", NotificationManager.IMPORTANCE_DEFAULT));
+                nm.createNotificationChannel(new NotificationChannel(CH, L.p("Weather events", "天氣事件"), NotificationManager.IMPORTANCE_DEFAULT));
             }
             b = new Notification.Builder(c, CH);
         } else {

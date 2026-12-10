@@ -122,7 +122,7 @@ final class DailyView extends View {
         float popW = pPopHi.measureText("100%") + Ui.dpf(7) + Ui.dpf(3.6f) + Ui.dpf(8);
         float textW = popRight() - popW - P;
         for (int i = 0; i < n; i++) {
-            day[i] = i == 0 ? "Today" : Fmt.DOW[Fmt.dow(w.dT[i] + 43200)];   // 英文 Tomorrow 太長，窄螢幕會壓到降雨機率
+            day[i] = i == 0 ? L.t("Today") : L.t(Fmt.DOW[Fmt.dow(w.dT[i] + 43200)]);   // 英文 Tomorrow 太長，窄螢幕會壓到降雨機率
             String t = w.dText[i] == null ? "" : w.dText[i];
             text[i] = TextUtils.ellipsize(t, pText, Math.max(0, textW), TextUtils.TruncateAt.END).toString();
             cut[i] = !text[i].equals(t);
@@ -156,9 +156,9 @@ final class DailyView extends View {
         if (wPop == 0) wPop = pPop.measureText("20%") - Ui.inkRight(pPop, "20%") + gap;   // 這週都沒雨：照一般寬度
         sLo = Math.round(lo) + "°";
         sHi = Math.round(hi) + "°";
-        cRain = Ui.inkMid(pHeadL, "Rain");
-        cLoT = Ui.inkMid(pHeadL, "Lo");
-        cHiT = Ui.inkMid(pHeadL, "Hi");
+        cRain = Ui.inkMid(pHeadL, L.t("Rain"));
+        cLoT = Ui.inkMid(pHeadL, L.t("Lo"));
+        cHiT = Ui.inkMid(pHeadL, L.t("Hi"));
         cLo = Ui.inkMid(pHeadL, sLo);
         cHi = Ui.inkMid(pHeadL, sHi);
     }
@@ -283,10 +283,10 @@ final class DailyView extends View {
         float minR = bl - Ui.dpf(10), maxR = W - P;
         float xPop = popR - wPop / 2, xMn = minR - wMn / 2, xMx = maxR - wMx / 2;
         float hy = headH - Ui.dpf(8) - pHeadC.descent(), hy1 = hy - lh(pHeadC) - Ui.dpf(4);
-        c.drawText("Rain", xPop - cRain, hy1, pHeadL);
-        c.drawText("Lo", xMn - cLoT, hy1, pHeadL);
-        c.drawText("Week range", (bl + br) / 2, hy1, pHeadC);
-        c.drawText("Hi", xMx - cHiT, hy1, pHeadL);
+        c.drawText(L.t("Rain"), xPop - cRain, hy1, pHeadL);
+        c.drawText(L.t("Lo"), xMn - cLoT, hy1, pHeadL);
+        c.drawText(L.t("Week range"), (bl + br) / 2, hy1, pHeadC);
+        c.drawText(L.t("Hi"), xMx - cHiT, hy1, pHeadL);
         c.drawText(sLo, xMn - cLo, hy, pHeadL);
         c.drawText(sHi, xMx - cHi, hy, pHeadL);
 

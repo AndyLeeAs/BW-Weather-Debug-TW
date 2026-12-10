@@ -53,6 +53,7 @@ final class En {
 
     /** 「時」「或」「及」是連接詞；其他相鄰的詞用逗號隔開。 */
     static String wx(String zh) {
+        if (L.zh()) return zh;   // 中文介面：氣象署原文
         if (zh == null || zh.length() == 0) return zh;
         StringBuilder out = new StringBuilder();
         String sep = "";
@@ -101,6 +102,7 @@ final class En {
     static String warn(String phen, String sig) {
         String p = phen == null ? "" : phen;
         String s = sig == null ? "" : sig;
+        if (L.zh()) return p + s;   // 中文介面：大雨特報
         String en = null;
         for (String[] e : WARN) {
             if (p.contains(e[0])) { en = e[1]; break; }
@@ -115,6 +117,7 @@ final class En {
     /** 環境部的主要污染物名稱。 */
     static String pollutant(String zh) {
         if (zh == null) return null;
+        if (L.zh()) return zh;
         if (zh.contains("細懸浮微粒")) return "PM2.5";
         if (zh.contains("懸浮微粒")) return "PM10";
         if (zh.contains("臭氧")) return zh.contains("八小時") ? "O₃ (8 hr)" : "O₃";

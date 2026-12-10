@@ -74,14 +74,14 @@ public final class PlaceActivity extends BaseActivity {
         outer.setOnDragListener(new View.OnDragListener() {
             @Override public boolean onDrag(View v, DragEvent e) { return onPageDrag(e); }
         });
-        outer.addView(pageHeader("Places"));
+        outer.addView(pageHeader(L.t("Places")));
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(Ui.dp(20), 0, Ui.dp(20), 0);
         outer.addView(col);
 
         boolean manual = Prefs.bool("manual", false);
-        TextView auto = row(col, (manual ? "　　" : "●　") + "Current location", null, !manual);
+        TextView auto = row(col, (manual ? "　　" : "●　") + L.t("Current location"), null, !manual);
         auto.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 Places.applyAuto();
@@ -100,7 +100,7 @@ public final class PlaceActivity extends BaseActivity {
         q.setHintTextColor(Ui.TER);
         q.setTextSize(16);
         q.setTypeface(Ui.regular);
-        q.setHint("Search places");
+        q.setHint(L.t("Search places"));
         Ui.field(q);
         q.setInputType(InputType.TYPE_CLASS_TEXT);
         q.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
@@ -112,7 +112,7 @@ public final class PlaceActivity extends BaseActivity {
         });
         sr.addView(q, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         TextView go = Ui.tv(this, 15, Ui.BLACK, Ui.medium);
-        go.setText("Search");
+        go.setText(L.t("Search"));
         go.setBackgroundColor(Ui.WHITE);
         go.setPadding(Ui.dp(16), Ui.dp(10), Ui.dp(16), Ui.dp(10));
         go.setOnClickListener(new View.OnClickListener() {
@@ -123,7 +123,7 @@ public final class PlaceActivity extends BaseActivity {
         FrameLayout sf = new FrameLayout(this);
         sf.addView(sr);
         trash = Ui.tv(this, 15, Ui.WHITE, Ui.medium);
-        trash.setText("Drag here to delete");
+        trash.setText(L.t("Drag here to delete"));
         trash.setGravity(Gravity.CENTER);
         trash.setVisibility(View.GONE);
         FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(52));
@@ -142,17 +142,17 @@ public final class PlaceActivity extends BaseActivity {
         results.setOrientation(LinearLayout.VERTICAL);
         col.addView(results);
 
-        recentLabel = label(col, "Recent");
+        recentLabel = label(col, L.t("Recent"));
         recent = new LinearLayout(this);
         recent.setOrientation(LinearLayout.VERTICAL);
         col.addView(recent);
 
-        favLabel = label(col, "Favorites");
+        favLabel = label(col, L.t("Favorites"));
         fav = new LinearLayout(this);
         fav.setOrientation(LinearLayout.VERTICAL);
         col.addView(fav);
         favEmpty = Ui.tv(this, 13, Ui.TER, Ui.regular);
-        favEmpty.setText("Long-press a place and drag it here");
+        favEmpty.setText(L.t("Long-press a place and drag it here"));
         favEmpty.setGravity(Gravity.CENTER);
         GradientDrawable eg = new GradientDrawable();   // 虛線框：常用是空的時候的放置提示
         eg.setCornerRadius(Ui.dp(6));
@@ -298,7 +298,7 @@ public final class PlaceActivity extends BaseActivity {
         if (hover) g.setColor(Ui.WHITE); else g.setStroke(Math.max(1, Ui.dp(1)), Ui.SEC);
         trash.setBackground(g);
         trash.setTextColor(hover ? Ui.BLACK : Ui.WHITE);
-        trash.setText(hover ? "Release to delete" : "Drag here to delete");
+        trash.setText(hover ? L.t("Release to delete") : L.t("Drag here to delete"));
     }
 
     private boolean onTrashDrag(DragEvent e) {
@@ -414,7 +414,7 @@ public final class PlaceActivity extends BaseActivity {
         if (s.length() == 0) return;
         InputMethodManager im = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         if (im != null) im.hideSoftInputFromWindow(q.getWindowToken(), 0);
-        hint.setText("Searching…");
+        hint.setText(L.t("Searching…"));
         results.removeAllViews();
         final int my = ++seq;
         io.execute(new Runnable() {
@@ -426,7 +426,7 @@ public final class PlaceActivity extends BaseActivity {
                     @Override public void run() {
                         if (my != seq || isFinishing()) return;
                         results.removeAllViews();
-                        hint.setText(f.isEmpty() ? "Nothing found" : "");
+                        hint.setText(f.isEmpty() ? L.t("Nothing found") : "");
                         for (P p : f) addPlace(results, p, false, null);
                     }
                 });

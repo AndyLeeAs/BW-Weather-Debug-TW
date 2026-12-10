@@ -134,7 +134,7 @@ final class Fmt {
     /** 風向（風吹來的方向）。 */
     static String dir(float deg) {
         if (Float.isNaN(deg)) return "--";
-        return DIR16[Math.round(((deg % 360f) + 360f) % 360f / 22.5f) % 16];
+        return L.t(DIR16[Math.round(((deg % 360f) + 360f) % 360f / 22.5f) % 16]);
     }
 
     private static final String[] DIR8 = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
@@ -142,39 +142,39 @@ final class Fmt {
     /** 方位（8 方位）：「西南」。 */
     static String bearing(float deg) {
         if (Float.isNaN(deg)) return "";
-        return DIR8[Math.round(((deg % 360f) + 360f) % 360f / 45f) % 8];
+        return L.t(DIR8[Math.round(((deg % 360f) + 360f) % 360f / 45f) % 8]);
     }
 
     /** 露點的體感分級。20°C 以上明顯悶熱。 */
     static String dewTag(float dew) {
         if (Float.isNaN(dew)) return "";
-        if (dew >= 26) return "Oppressive";
-        if (dew >= 24) return "Very muggy";
-        if (dew >= 20) return "Muggy";
-        if (dew >= 16) return "Comfortable";
-        if (dew >= 10) return "Pleasant";
-        return "Dry";
+        if (dew >= 26) return L.p("Oppressive", "極度悶熱");
+        if (dew >= 24) return L.p("Very muggy", "很悶熱");
+        if (dew >= 20) return L.p("Muggy", "悶熱");
+        if (dew >= 16) return L.p("Comfortable", "舒適");
+        if (dew >= 10) return L.p("Pleasant", "舒爽");
+        return L.p("Dry", "乾燥");
     }
 
     /** 環境部 AQI 分級。 */
     static String aqiTag(int aqi) {
         if (aqi < 0) return "";
-        if (aqi <= 50) return "Good";
-        if (aqi <= 100) return "Moderate";
-        if (aqi <= 150) return "Sensitive";
-        if (aqi <= 200) return "Unhealthy";
-        if (aqi <= 300) return "Very unhealthy";
-        return "Hazardous";
+        if (aqi <= 50) return L.p("Good", "良好");
+        if (aqi <= 100) return L.p("Moderate", "普通");
+        if (aqi <= 150) return L.p("Sensitive", "敏感族群");
+        if (aqi <= 200) return L.p("Unhealthy", "不健康");
+        if (aqi <= 300) return L.p("Very unhealthy", "非常不健康");
+        return L.p("Hazardous", "危害");
     }
 
     /** 氣象署紫外線分級。 */
     static String uvTag(float uv) {
         if (Float.isNaN(uv)) return "";
-        if (uv < 3) return "Low";
-        if (uv < 6) return "Moderate";
-        if (uv < 8) return "High";
-        if (uv < 11) return "Very high";
-        return "Extreme";
+        if (uv < 3) return L.p("Low", "低量");
+        if (uv < 6) return L.p("Moderate", "中量");
+        if (uv < 8) return L.p("High", "高量");
+        if (uv < 11) return L.p("Very high", "過量");
+        return L.p("Extreme", "危險");
     }
 
     /** Magnus 公式由氣溫與相對濕度算露點。 */
@@ -194,17 +194,17 @@ final class Fmt {
     /** 氣象署對時雨量的口語分級。 */
     static String rainTag(float mmh) {
         if (Float.isNaN(mmh) || mmh < 0.1f) return "";
-        if (mmh < 2.5f) return "Light";
-        if (mmh < 10f) return "Moderate";
-        if (mmh < 40f) return "Heavy";
-        return "Torrential";
+        if (mmh < 2.5f) return L.p("Light", "小雨");
+        if (mmh < 10f) return L.p("Moderate", "中雨");
+        if (mmh < 40f) return L.p("Heavy", "大雨");
+        return L.p("Torrential", "豪雨");
     }
 
     static String ago(long t) {
         long d = nowSec() - t;
-        if (d < 90) return "Just now";
-        if (d < 3600) return (d / 60) + " min ago";
-        if (d < 86400) return (d / 3600) + " hr ago";
+        if (d < 90) return L.p("Just now", "剛剛");
+        if (d < 3600) return (d / 60) + L.p(" min ago", " 分鐘前");
+        if (d < 86400) return (d / 3600) + L.p(" hr ago", " 小時前");
         return md(t);
     }
 }

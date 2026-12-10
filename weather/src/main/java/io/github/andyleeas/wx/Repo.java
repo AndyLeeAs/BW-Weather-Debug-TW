@@ -96,6 +96,12 @@ final class Repo {
         });
     }
 
+    /** 設定頁換了語言：畫面上的字 (來源、描述) 是組 Wx 時就決定的，丟掉各地點留著的舊 Wx，用快取重組一份。 */
+    static void langChanged() {
+        synchronized (peeks) { peeks.clear(); }
+        loadCachedAsync();
+    }
+
     static void loadCachedAsync() {
         view.execute(new Runnable() {
             @Override public void run() { post(build()); }
@@ -168,7 +174,7 @@ final class Repo {
         w.locKnown = Prefs.lng("locAt") > 0;
         w.manual = Prefs.bool("manual", false);
         String geo = Prefs.str("geoName");
-        w.place = w.town != null ? w.town : (!w.locKnown ? "臺北市 (no location)" : (geo != null ? geo : "Current location"));
+        w.place = w.town != null ? w.town : (!w.locKnown ? L.p("臺北市 (no location)", "臺北市 (未定位)") : (geo != null ? geo : L.t("Current location")));
     }
 
     static void post(final Wx w) {
@@ -238,7 +244,7 @@ final class Repo {
 
         // 3. 等並行的那幾個。氣象署好了、另外的還沒好：先把氣象署的結果貼到畫面上 (12-02 使用者要的)
         if (!allDone(par)) {
-            progress = cwa ? "CWA updated · Open-Meteo…" : "Open-Meteo…";
+            progress = cwa ? L.p("CWA updated · Open-Meteo…", "氣象署已更新 · Open-Meteo…") : "Open-Meteo…";
             if (cwa && !listeners.isEmpty()) post(build(lat, lon));
         }
         for (Future<?> f : par) {
@@ -534,7 +540,7 @@ final class Repo {
             w.wind = obs.wind;
             w.windDir = obs.dir;
             String st = stationLabel(obs.name, selF("obsDist"));
-            w.nowSrc = "CWA " + st + " · " + Fmt.hm(obs.time);
+            w.nowSrc = L.p("CWA ", "氣象署 ") + st + " · " + Fmt.hm(obs.time);
             w.dew = Fmt.dewPoint(obs.temp, obs.rh);
             if (!Float.isNaN(w.dew)) w.dewSrc = shortName(obs.name) + " observed";
             if (!Float.isNaN(obs.gust)) {
@@ -547,19 +553,19 @@ final class Repo {
             w.rh = m.cRh;
             w.wind = m.cWind;
             w.windDir = m.cDir;
-            w.nowSrc = "Open-Meteo model";
+            w.nowSrc = L.t("Open-Meteo model");
         }
         if (Float.isNaN(w.dew) && f3 != null) {
             w.dew = f3.interp("DewPoint", now);
-            if (!Float.isNaN(w.dew)) w.dewSrc = "CWA forecast";
+            if (!Float.isNaN(w.dew)) w.dewSrc = L.p("CWA forecast", "氣象署預報");
         }
         if (Float.isNaN(w.dew) && m != null) {
             w.dew = Meteo.at(m.hDew, mi);
-            w.dewSrc = "Model";
+            w.dewSrc = L.p("Model", "模式");
         }
         if (Float.isNaN(w.gust) && m != null) {
             w.gust = m.cGust;
-            w.gustSrc = "Model";
+            w.gustSrc = L.p("Model", "模式");
         }
         if (f3 != null) {
             w.feels = f3.interp("ApparentTemperature", now);
@@ -573,13 +579,13 @@ final class Repo {
         if (rain != null && rain.time > 0 && now - rain.time < 3 * 3600 && !Float.isNaN(rain.rain1h)) {
             w.rain1h = rain.rain1h;
             w.rainDay = rain.dayRain;
-            w.rainSrc = "CWA " + stationLabel(rain.name, selF("rainDist"));
+            w.rainSrc = L.p("CWA ", "氣象署 ") + stationLabel(rain.name, selF("rainDist"));
         } else if (obsLive && !Float.isNaN(obs.dayRain)) {
             w.rainDay = obs.dayRain;
-            w.rainSrc = "CWA " + stationLabel(obs.name, selF("obsDist"));
+            w.rainSrc = L.p("CWA ", "氣象署 ") + stationLabel(obs.name, selF("obsDist"));
         } else if (m != null && mi > 0) {
             w.rain1h = Meteo.at(m.hMm, mi - 1);
-            w.rainSrc = "Model";
+            w.rainSrc = L.p("Model", "模式");
         }
 
         // ---- 逐時 24 小時
@@ -612,9 +618,9 @@ final class Repo {
             w.hUv[i] = m == null ? Float.NaN : Meteo.at(m.hUv, k);
         }
         if (!Float.isNaN(w.dew)) w.hDew[0] = w.dew;
-        w.hDewSrc = cwaD ? "CWA township forecast" : "Open-Meteo model";
-        w.hTempSrc = cwaT ? "CWA township forecast" : "Open-Meteo model";
-        w.hMmSrc = "Open-Meteo model";
+        w.hDewSrc = cwaD ? L.p("CWA township forecast", "氣象署鄉鎮預報") : L.t("Open-Meteo model");
+        w.hTempSrc = cwaT ? L.p("CWA township forecast", "氣象署鄉鎮預報") : L.t("Open-Meteo model");
+        w.hMmSrc = L.t("Open-Meteo model");
 
         // ---- 降雨機率（區間）
         ArrayList<long[]> blocks = new ArrayList<>();
@@ -629,7 +635,7 @@ final class Repo {
             }
         }
         if (!blocks.isEmpty()) {
-            w.popSrc = "CWA township forecast";
+            w.popSrc = L.p("CWA township forecast", "氣象署鄉鎮預報");
         } else if (m != null) {
             long s = hour0 - (Fmt.hour(hour0) % 3) * 3600L;
             for (; s < end; s += 3 * 3600L) {
@@ -642,7 +648,7 @@ final class Repo {
                 blocks.add(new long[]{s, s + 3 * 3600L});
                 bv.add(mx);
             }
-            w.popSrc = "Open-Meteo model";
+            w.popSrc = L.t("Open-Meteo model");
         }
         w.pS = new long[blocks.size()];
         w.pE = new long[blocks.size()];
@@ -663,18 +669,18 @@ final class Repo {
 
         // ---- 紫外線：白天看今天最高，傍晚之後看明天
         int day = Fmt.hour(now) >= 17 ? 1 : 0;
-        w.uvWhen = day == 0 ? "" : "tomorrow";
+        w.uvWhen = day == 0 ? "" : L.t("tomorrow");
         long ds = Fmt.dayStart(now) + day * 86400L;
         if (fw != null) {
             float mx = Float.NaN;
             for (Cwa.Pt p : fw.get("UVIndex")) {
                 if (p.s >= ds && p.s < ds + 86400 && !Float.isNaN(p.v) && (Float.isNaN(mx) || p.v > mx)) mx = p.v;
             }
-            if (!Float.isNaN(mx)) { w.uv = mx; w.uvSrc = "CWA forecast · max"; }
+            if (!Float.isNaN(mx)) { w.uv = mx; w.uvSrc = L.p("CWA forecast · max", "氣象署預報 · 最高"); }
         }
         if (Float.isNaN(w.uv) && m != null) {
             w.uv = Meteo.at(m.dUv, m.dayIdx(ds));
-            w.uvSrc = "Model · max";
+            w.uvSrc = L.p("Model · max", "模式 · 最高");
         }
 
         // ---- 空氣品質
@@ -684,7 +690,7 @@ final class Repo {
                 if (a != null) {
                     w.aqi = a.aqi;
                     w.air = a;
-                    w.aqiSrc = "MOENV " + a.site + " station";
+                    w.aqiSrc = L.p("MOENV " + a.site + " station", "環境部 " + a.site + "測站");
                 }
             } catch (Exception ignored) { }
         }
@@ -695,7 +701,7 @@ final class Repo {
             w.aqi = w.airModel.aqi;
             w.air = w.airModel;
             w.aqiModel = true;
-            w.aqiSrc = "Model · US AQI";
+            w.aqiSrc = L.p("Model · US AQI", "模式 · 美國 AQI");
         }
 
         // ---- 雷達外推（由 Nowcast 寫入）
@@ -715,18 +721,18 @@ final class Repo {
         }
 
         // ---- 來源一覽（詳細說明在設定的「說明」）
-        w.sources.add("Now   " + w.nowSrc);
-        if (w.rainSrc.length() > 0) w.sources.add("Rain   " + w.rainSrc);
-        w.sources.add("Temp   " + w.hTempSrc + (cwaT && town != null ? " · " + town : ""));
-        w.sources.add("Chance   " + w.popSrc);
+        w.sources.add(L.p("Now   ", "現在   ") + w.nowSrc);
+        if (w.rainSrc.length() > 0) w.sources.add(L.p("Rain   ", "雨量   ") + w.rainSrc);
+        w.sources.add(L.p("Temp   ", "溫度   ") + w.hTempSrc + (cwaT && town != null ? " · " + town : ""));
+        w.sources.add(L.p("Chance   ", "降雨機率   ") + w.popSrc);
         w.sources.add("mm/h   " + w.hMmSrc);
-        w.sources.add("Week   " + w.dSrc);
-        w.sources.add("Radar   RainViewer");
-        if (w.aqiSrc.length() > 0) w.sources.add("AQI   " + w.aqiSrc);
-        if (w.uvSrc.length() > 0) w.sources.add("UV   " + w.uvSrc);
-        if (w.warnChecked) w.sources.add("Alerts   CWA");
+        w.sources.add(L.p("Week   ", "一週   ") + w.dSrc);
+        w.sources.add(L.p("Radar   ", "雷達   ") + "RainViewer");
+        if (w.aqiSrc.length() > 0) w.sources.add(L.p("AQI   ", "空品   ") + w.aqiSrc);
+        if (w.uvSrc.length() > 0) w.sources.add(L.p("UV   ", "紫外線   ") + w.uvSrc);
+        if (w.warnChecked) w.sources.add(L.p("Alerts   CWA", "特報   氣象署"));
         String took = sel("took");
-        if (took != null) w.sources.add("Last update took   " + took);
+        if (took != null) w.sources.add(L.p("Last update took   ", "上次更新花了   ") + took);
         return w;
     }
 
@@ -787,7 +793,7 @@ final class Repo {
             w.dPop[d] = pop;
             w.dText[d] = text == null ? "" : En.wx(text);
         }
-        w.dSrc = usedCwa ? "CWA weekly forecast" : "Open-Meteo model";
+        w.dSrc = usedCwa ? L.p("CWA weekly forecast", "氣象署一週預報") : L.t("Open-Meteo model");
     }
 
     private static float max(float a, float b) { return Float.isNaN(a) ? b : (Float.isNaN(b) ? a : Math.max(a, b)); }
@@ -800,7 +806,7 @@ final class Repo {
         return n;
     }
 
-    private static String shortName(String name) { return name == null ? "Station" : name + " station"; }
+    private static String shortName(String name) { return name == null ? L.p("Station", "測站") : name + L.p(" station", "測站"); }
 
     // ================================================================== 檔案
     static File baseDir() {

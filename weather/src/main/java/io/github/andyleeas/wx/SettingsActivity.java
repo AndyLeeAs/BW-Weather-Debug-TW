@@ -1,6 +1,7 @@
 package io.github.andyleeas.wx;
 
 import android.app.Activity;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
@@ -20,10 +21,20 @@ public final class SettingsActivity extends BaseActivity {
     private final boolean[] on = new boolean[3];
     private final BwSwitch[] toggles = new BwSwitch[3];
     private static final String[] TOGGLE_KEYS = {"aRain", "aTemp", "aWarn"};
-    private static final String[] TOGGLE_TEXT = {"Rain soon", "Big temperature change", "Official alerts"};
-    private static final String[] TOGGLE_SUB = {"Rain expected within 30–60 min", "Tomorrow 8°C colder or warmer", "New alert issued for your county"};
+    private static String[] toggleText() {
+        return L.zh() ? new String[]{"快要下雨", "氣溫大變化", "官方特報"}
+                : new String[]{"Rain soon", "Big temperature change", "Official alerts"};
+    }
 
-    private static final String HELP =
+    private static String[] toggleSub() {
+        return L.zh() ? new String[]{"預計 30–60 分鐘內下雨", "明天降溫或升溫 8°C", "你所在的縣市發布新特報"}
+                : new String[]{"Rain expected within 30–60 min", "Tomorrow 8°C colder or warmer", "New alert issued for your county"};
+    }
+
+    // 語言、系統列：存檔時才寫入 (同推播開關)
+    private boolean zhSel, hsSel, hnSel;
+
+    private static final String HELP_EN =
             "CWA API key\n"
             + "Sign up at opendata.cwa.gov.tw and copy the key from your member page (free). With a key, current readings come "
             + "from the nearest CWA station (mountain stations with a big height difference are skipped), forecasts use the township "
@@ -56,6 +67,31 @@ public final class SettingsActivity extends BaseActivity {
             + "Data\n"
             + "© Central Weather Administration   © Ministry of Environment   © Open-Meteo   © RainViewer   Maps and place names © OpenStreetMap © CARTO";
 
+    private static final String HELP_ZH =
+            "氣象署 API 金鑰\n"
+            + "到 opendata.cwa.gov.tw 註冊，在會員頁複製金鑰 (免費)。有金鑰時，現在的數值來自最近的氣象署測站 (高度差太大的山區測站會跳過)，"
+            + "預報用鄉鎮預報，也收得到官方特報。沒有金鑰時全部來自 Open-Meteo 全球模式，畫面上的來源會寫「模式」。\n\n"
+            + "環境部 API 金鑰\n"
+            + "到 data.moenv.gov.tw 申請。有金鑰時，空品來自最近的國家空品測站；沒有時來自 Open-Meteo CAMS 模式 (美國 AQI)。\n\n"
+            + "通知\n"
+            + "只在有事時通知，沒有每天的例行通知。\n"
+            + "· 快要下雨：雷達外推預計 30–60 分鐘內你這裡會開始下雨。雷達只在 06–23 點每 10 分鐘看一次，"
+            + "而且要這 3 小時降雨機率 ≥ 30% 或 60 km 內有雨才看；90 分鐘內不重複。午後雷陣雨常是就地生成，可能漏掉。\n"
+            + "· 氣溫大變化：明天高溫比今天低 ≥ 8°C、明天早上低溫低 ≥ 6°C，或明天高 ≥ 8°C。一天最多一次，07–21 點。\n"
+            + "· 官方特報：你所在縣市有新的氣象署特報。每則只通知一次 (要氣象署金鑰)。\n\n"
+            + "畫面\n"
+            + "· 降雨機率是氣象署的 3 小時時段；mm/h 是 Open-Meteo 模式估計 (氣象署沒有單點的逐時雨量)。兩個一起看分得出毛毛雨和大雨。\n"
+            + "· 會標亮：露點 ≥ 20°C (悶熱)、陣風 ≥ 6 級、空品 > 100、紫外線 ≥ 8。\n"
+            + "· 點四小格 (露點、陣風、空品、紫外線) 看 24 小時圖、細項和分級；細項頁往右滑返回。\n"
+            + "· 7 天：雨滴旁的 % 是降雨機率；灰條是這週的最低到最高，白色那段是那天的低溫到高溫，今天那條上的點是現在的氣溫。\n"
+            + "· 「1 小時內不會下雨 · 最近的雨在西南方 59 km」：雷達上離你最近、正在下雨 (≥ 20 dBZ) 的地方和方向。\n"
+            + "· 雷達越白雨越大。虛線圓是 20 km 和 60 km。點地圖重播。\n"
+            + "· 點地名換地點，點更新時間重新整理。\n\n"
+            + "電力\n"
+            + "定位只用基地台／Wi-Fi 和被動定位，平常不開 GPS，移動 2 km 才更新。背景同步一小時一次。雷達那一段收起來時只抓最後 2 張做降雨外推。\n\n"
+            + "資料\n"
+            + "© 中央氣象署   © 環境部   © Open-Meteo   © RainViewer   地圖和地名 © OpenStreetMap © CARTO";
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -67,18 +103,18 @@ public final class SettingsActivity extends BaseActivity {
         outer.setOrientation(LinearLayout.VERTICAL);
         outer.setPadding(0, Ui.dp(4), 0, Ui.dp(40));
         sv.addView(outer);
-        outer.addView(pageHeader("Settings"));
+        outer.addView(pageHeader(L.t("Settings")));
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(Ui.dp(20), 0, Ui.dp(20), 0);
         outer.addView(col);
 
-        label(col, "CWA API key");
+        label(col, L.p("CWA API key", "氣象署 API 金鑰"));
         cwa = field(col, Prefs.cwaKey(), "");
-        label(col, "MOENV API key (optional)");
+        label(col, L.p("MOENV API key (optional)", "環境部 API 金鑰 (可不填)"));
         moenv = field(col, Prefs.moenvKey(), "");
 
-        label(col, "Notifications");
+        label(col, L.p("Notifications", "通知"));
         for (int i = 0; i < 3; i++) {
             on[i] = Prefs.bool(TOGGLE_KEYS[i], true);
             final int k = i;
@@ -90,10 +126,10 @@ public final class SettingsActivity extends BaseActivity {
             LinearLayout tc = new LinearLayout(this);
             tc.setOrientation(LinearLayout.VERTICAL);
             final TextView name = Ui.tv(this, 16, Ui.WHITE, Ui.regular);
-            name.setText(TOGGLE_TEXT[i]);
+            name.setText(toggleText()[i]);
             tc.addView(name);
             TextView sub = Ui.tv(this, 12, Ui.TER, Ui.regular);
-            sub.setText(TOGGLE_SUB[i]);
+            sub.setText(toggleSub()[i]);
             sub.setPadding(0, Ui.dp(5), 0, 0);
             tc.addView(sub);
             r.addView(tc, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -114,7 +150,7 @@ public final class SettingsActivity extends BaseActivity {
         // 12-05 夜 使用者：主頁 (EVO 桌面) 天氣超過多久沒更新就顯示三角形，門檻可以調。點一下換下一個，馬上生效
         // 只有 EVO 桌面 (天氣和桌面同一個 App) 才有這一項；單獨版天氣 (BW Weather 等) 沒有主頁天氣區
         if ("io.github.andyleeas.evo".equals(getPackageName())) {
-            label(col, "Home screen");
+            label(col, L.p("Home screen", "主畫面"));
             LinearLayout r = new LinearLayout(this);
             r.setOrientation(LinearLayout.HORIZONTAL);
             r.setGravity(Gravity.CENTER_VERTICAL);
@@ -122,10 +158,10 @@ public final class SettingsActivity extends BaseActivity {
             LinearLayout tc = new LinearLayout(this);
             tc.setOrientation(LinearLayout.VERTICAL);
             TextView name = Ui.tv(this, 16, Ui.WHITE, Ui.regular);
-            name.setText("Outdated after");
+            name.setText(L.p("Outdated after", "多久算過時"));
             tc.addView(name);
             TextView sub = Ui.tv(this, 12, Ui.TER, Ui.regular);
-            sub.setText("Show a warning sign on the home screen weather when it hasn't updated for this long");
+            sub.setText(L.p("Show a warning sign on the home screen weather when it hasn't updated for this long", "主畫面的天氣超過這麼久沒更新就顯示警告符號"));
             sub.setPadding(0, Ui.dp(5), Ui.dp(12), 0);
             tc.addView(sub);
             r.addView(tc, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -144,8 +180,28 @@ public final class SettingsActivity extends BaseActivity {
             col.addView(r);
         }
 
+        // 12-10 使用者：語言 (單獨版預設中文)、系統列 (單獨版預設不藏)
+        label(col, L.p("Display", "顯示"));
+        zhSel = L.zh();
+        hsSel = hideStatus();
+        hnSel = hideNav();
+        final TextView langV = valueRow(col, L.p("Language", "語言"), null);
+        langV.setText(zhSel ? "繁體中文" : "English");
+        ((View) langV.getParent()).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                zhSel = !zhSel;
+                langV.setText(zhSel ? "繁體中文" : "English");
+            }
+        });
+        col.addView(divider());
+        switchRow(col, L.p("Hide status bar", "隱藏狀態列"), 0);
+        if (Build.VERSION.SDK_INT >= 19) {   // 4.1～4.3 沒有沉浸模式，導覽列藏不了
+            col.addView(divider());
+            switchRow(col, L.p("Hide navigation bar", "隱藏導覽列"), 1);
+        }
+
         TextView save = Ui.tv(this, 16, Ui.BLACK, Ui.medium);
-        save.setText("Save");
+        save.setText(L.p("Save", "儲存"));
         save.setGravity(Gravity.CENTER);
         save.setBackgroundColor(Ui.WHITE);
         save.setPadding(0, Ui.dp(14), 0, Ui.dp(14));
@@ -162,14 +218,14 @@ public final class SettingsActivity extends BaseActivity {
         hr.setGravity(Gravity.CENTER_VERTICAL);
         hr.setPadding(0, Ui.dp(32), 0, Ui.dp(8));
         TextView ht = Ui.tv(this, 13, Ui.SEC, Ui.medium);
-        ht.setText("About");
+        ht.setText(L.p("About", "說明"));
         hr.addView(ht, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         final Fold.Sign sign = new Fold.Sign(this, false);
         hr.addView(sign, new LinearLayout.LayoutParams(Ui.dp(28), Ui.dp(28)));
         col.addView(hr);
         final TextView help = Ui.tv(this, 12, Ui.TER, Ui.regular);
         help.setLineSpacing(Ui.dp(4), 1f);
-        help.setText(HELP);
+        help.setText(L.zh() ? HELP_ZH : HELP_EN);
         col.addView(help, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         Fold.set(help, false);
         hr.setOnClickListener(new View.OnClickListener() {
@@ -182,7 +238,7 @@ public final class SettingsActivity extends BaseActivity {
         });
         // EVO：連線測試 (4.1 連不上時查原因用)。結果可以長按選取複製。
         final TextView test = Ui.tv(this, 13, Ui.SEC, Ui.medium);
-        test.setText("Connection test  ›");
+        test.setText(L.p("Connection test  ›", "連線測試  ›"));
         test.setPadding(0, Ui.dp(28), 0, Ui.dp(8));
         col.addView(test);
         final TextView out = Ui.tv(this, 11, Ui.SEC, Ui.mono);
@@ -194,7 +250,7 @@ public final class SettingsActivity extends BaseActivity {
             @Override public void onClick(View v) {
                 if (busy) return;
                 busy = true;
-                out.setText("Testing… (up to a minute)");
+                out.setText(L.p("Testing… (up to a minute)", "測試中… (最多一分鐘)"));
                 new Thread(new Runnable() {
                     @Override public void run() {
                         final String r = Diag.run();
@@ -211,7 +267,46 @@ public final class SettingsActivity extends BaseActivity {
     private static final int[] STALE = {60, 90, 120, 180, 360};
 
     private static String staleText(int min) {
-        return min % 60 == 0 ? (min / 60) + " h" : (min / 60) + " h " + (min % 60) + " min";
+        return min % 60 == 0 ? (min / 60) + L.p(" h", " 小時") : (min / 60) + L.p(" h ", " 小時 ") + (min % 60) + L.p(" min", " 分");
+    }
+
+    /** 左邊名稱、右邊灰色的值；點整列由呼叫的地方處理 (回傳值的 TextView，它的 parent 是整列)。 */
+    private TextView valueRow(LinearLayout col, String title, String sub) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, Ui.dp(14), 0, Ui.dp(14));
+        TextView name = Ui.tv(this, 16, Ui.WHITE, Ui.regular);
+        name.setText(title);
+        r.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView val = Ui.tv(this, 16, Ui.SEC, Ui.regular);
+        r.addView(val);
+        col.addView(r);
+        return val;
+    }
+
+    /** 黑白開關列 (0＝狀態列、1＝導覽列)。 */
+    private void switchRow(LinearLayout col, String title, final int which) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, Ui.dp(14), 0, Ui.dp(14));
+        final TextView name = Ui.tv(this, 16, Ui.WHITE, Ui.regular);
+        name.setText(title);
+        r.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        boolean on = which == 0 ? hsSel : hnSel;
+        final BwSwitch sw = new BwSwitch(this, on);
+        r.addView(sw);
+        name.setTextColor(on ? Ui.WHITE : Ui.SEC);
+        r.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                boolean n;
+                if (which == 0) n = hsSel = !hsSel; else n = hnSel = !hnSel;
+                sw.set(n, true);
+                name.setTextColor(n ? Ui.WHITE : Ui.SEC);
+            }
+        });
+        col.addView(r);
     }
 
     private View divider() {
@@ -249,6 +344,12 @@ public final class SettingsActivity extends BaseActivity {
         Prefs.put("cwaKey", k1);
         Prefs.put("moenvKey", k2);
         for (int i = 0; i < 3; i++) Prefs.put(TOGGLE_KEYS[i], on[i]);
+        Prefs.put("hideStatus", hsSel);
+        Prefs.put("hideNav", hnSel);
+        if (zhSel != L.zh()) {
+            L.set(zhSel);
+            Repo.langChanged();   // 主畫面 onResume 發現語言變了會整頁重建
+        }
         if (cwaChanged) Repo.clearCwa();
         if (moenvChanged) Repo.clearMoenv();
         Repo.refreshAsync(cwaChanged || moenvChanged);

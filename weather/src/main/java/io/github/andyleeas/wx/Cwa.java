@@ -38,7 +38,7 @@ final class Cwa {
     /** 授權碼錯誤時氣象署回 401 或 success=false。 */
     static void check(String json) throws Exception {
         if (json.contains("\"success\":\"false\"") || json.contains("\"success\": \"false\"")) {
-            throw new Exception("CWA request failed (check key)");
+            throw new Exception(L.p("CWA request failed (check key)", "氣象署請求失敗 (檢查金鑰)"));
         }
     }
 
@@ -311,6 +311,8 @@ final class Cwa {
         long start, end;
 
         String title() { return En.warn(phen, sig); }
+        /** 警報 (白底黑字)；特報、資訊是白框。 */
+        boolean warning() { return sig != null && sig.contains("警報"); }
 
         String key() { return phen + (sig == null ? "" : sig) + "@" + start; }   // 用原文，翻譯改了也不會重複通知
     }

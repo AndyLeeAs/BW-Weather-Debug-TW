@@ -120,24 +120,24 @@ final class Meteo {
     /** WMO 天氣代碼 → 中文。 */
     static String wmo(int code) {
         switch (code) {
-            case 0: return "Clear";
-            case 1: return "Mostly clear";
-            case 2: return "Cloudy";
-            case 3: return "Overcast";
-            case 45: case 48: return "Fog";
-            case 51: case 53: case 55: return "Drizzle";
-            case 56: case 57: return "Freezing drizzle";
-            case 61: return "Light rain";
-            case 63: return "Rain";
-            case 65: return "Heavy rain";
-            case 66: case 67: return "Freezing rain";
-            case 71: case 73: case 75: case 77: return "Snow";
-            case 80: return "Brief showers";
-            case 81: return "Showers";
-            case 82: return "Heavy showers";
-            case 85: case 86: return "Snow showers";
-            case 95: return "Thunderstorm";
-            case 96: case 99: return "Thunderstorm with hail";
+            case 0: return L.p("Clear", "晴");
+            case 1: return L.p("Mostly clear", "大致晴朗");
+            case 2: return L.p("Cloudy", "多雲");
+            case 3: return L.p("Overcast", "陰");
+            case 45: case 48: return L.p("Fog", "霧");
+            case 51: case 53: case 55: return L.p("Drizzle", "毛毛雨");
+            case 56: case 57: return L.p("Freezing drizzle", "凍毛毛雨");
+            case 61: return L.p("Light rain", "小雨");
+            case 63: return L.p("Rain", "雨");
+            case 65: return L.p("Heavy rain", "大雨");
+            case 66: case 67: return L.p("Freezing rain", "凍雨");
+            case 71: case 73: case 75: case 77: return L.p("Snow", "雪");
+            case 80: return L.p("Brief showers", "短暫陣雨");
+            case 81: return L.p("Showers", "陣雨");
+            case 82: return L.p("Heavy showers", "強陣雨");
+            case 85: case 86: return L.p("Snow showers", "陣雪");
+            case 95: return L.p("Thunderstorm", "雷雨");
+            case 96: case 99: return L.p("Thunderstorm with hail", "雷雨伴隨冰雹");
             default: return "";
         }
     }

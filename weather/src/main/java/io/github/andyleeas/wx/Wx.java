@@ -73,11 +73,11 @@ final class Wx {
      */
     String rainMain() {
         if (ncValid()) {
-            if (nc.now) return "Raining now";
-            if (nc.startMin > 0) return "Rain in " + nc.startMin + " min";
-            return "No rain within 1 hr";
+            if (nc.now) return L.p("Raining now", "正在下雨");
+            if (nc.startMin > 0) return L.p("Rain in " + nc.startMin + " min", nc.startMin + " 分鐘後下雨");
+            return L.p("No rain within 1 hr", "1 小時內不會下雨");
         }
-        if (!Float.isNaN(popNow)) return "Chance of rain " + Math.round(popNow) + "%";
+        if (!Float.isNaN(popNow)) return L.p("Chance of rain ", "降雨機率 ") + Math.round(popNow) + "%";
         return "";
     }
 
@@ -87,20 +87,21 @@ final class Wx {
         if (nc.now || nc.startMin > 0) return Fmt.rainTag(nc.mmh);
         if (!Float.isNaN(nc.nearKm) && nc.nearKm < 120) {
             String d = Fmt.bearing(nc.nearDir);
-            return "Nearest rain " + Math.round(nc.nearKm) + " km" + (d.length() > 0 ? " " + d : "");
+            return L.zh() ? "最近的雨在" + (d.length() > 0 ? d + "方 " : " ") + Math.round(nc.nearKm) + " km"
+                    : "Nearest rain " + Math.round(nc.nearKm) + " km" + (d.length() > 0 ? " " + d : "");
         }
         return "";
     }
 
     String rainLineSrc() {
-        if (ncValid()) return "Radar " + Fmt.hm(nc.base);
+        if (ncValid()) return L.p("Radar ", "雷達 ") + Fmt.hm(nc.base);
         return popSrc;
     }
 
     String dewLine() {
-        if (Float.isNaN(dew)) return "Dew point --";
+        if (Float.isNaN(dew)) return L.t("Dew point") + " --";
         String t = Fmt.dewTag(dew);
-        return "Dew point " + Math.round(dew) + "°" + (t.length() > 0 ? " " + t : "");
+        return L.t("Dew point") + " " + Math.round(dew) + "°" + (t.length() > 0 ? " " + t : "");
     }
 
     String gustText() {

@@ -39,7 +39,7 @@ final class Net {
     static X509TrustManager trustMgr;       // 系統＋extra_roots.pem；Tls (自己做的 TLS) 也用這個
     static SSLContext ctx;   // 連線測試 (Diag) 用
     static final String TAG = "wx";
-    static final String UA = "BWWeather/0.1 (Android 4.1+; github.com/AndyLeeAs/BW-Weather-Debug-TW)";
+    static final String UA = "BWWeather/0.2 (Android 4.1+; github.com/AndyLeeAs/BW-Weather-Debug-TW)";
 
     private Net() {}
 

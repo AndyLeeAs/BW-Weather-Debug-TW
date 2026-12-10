@@ -60,6 +60,8 @@ public final class AlarmSync extends BroadcastReceiver {
 
     private static PendingIntent pi(Context c, int kind, int flags) {
         Intent i = new Intent(c, AlarmSync.class).setAction(ACT).putExtra(EXTRA_KIND, kind);
+        // 12+ 沒寫 IMMUTABLE／MUTABLE 就當掉 (平常只有 4.x 走這裡，5.0+ 也可能來清掉舊排程)
+        if (android.os.Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
         return PendingIntent.getBroadcast(c, kind, i, flags);
     }
 

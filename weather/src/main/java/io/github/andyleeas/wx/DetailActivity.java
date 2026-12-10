@@ -40,7 +40,6 @@ public final class DetailActivity extends BaseActivity {
         col.setPadding(0, Ui.dp(4), 0, Ui.dp(40));
         sv.addView(col);
         setContentView(sv);
-        getWindow().setBackgroundDrawable(null);
 
         switch (kind) {
             case GUST: gust(w); break;
@@ -52,33 +51,33 @@ public final class DetailActivity extends BaseActivity {
 
     // ------------------------------------------------------------------ 各頁
     private void dew(Wx w) {
-        header("Dew point");
+        header(L.t("Dew point"));
         hero(Float.isNaN(w.dew) ? "--" : Math.round(w.dew) + "°", Fmt.dewTag(w.dew), !Float.isNaN(w.dew) && w.dew >= 20, w.dewSrc);
-        chart(w.hT, w.hDew, 20f, "Muggy", "°", w.hDewSrc);
+        chart(w.hT, w.hDew, 20f, L.p("Muggy", "悶熱"), "°", w.hDewSrc);
         rows();
-        row("Temperature", Fmt.deg(w.temp));
-        row("Humidity", Float.isNaN(w.rh) ? "--" : Math.round(w.rh) + "%");
-        row("Feels like", Fmt.deg(w.feels));
+        row(L.t("Temperature"), Fmt.deg(w.temp));
+        row(L.t("Humidity"), Float.isNaN(w.rh) ? "--" : Math.round(w.rh) + "%");
+        row(L.t("Feels like"), Fmt.deg(w.feels));
         scale(new String[]{"≤ 9°", "10–15°", "16–19°", "20–23°", "24–25°", "≥ 26°"},
-                new String[]{"Dry", "Pleasant", "Comfortable", "Muggy", "Very muggy", "Oppressive"},
+                L.zh() ? new String[]{"乾燥", "舒爽", "舒適", "悶熱", "很悶熱", "極度悶熱"} : new String[]{"Dry", "Pleasant", "Comfortable", "Muggy", "Very muggy", "Oppressive"},
                 Float.isNaN(w.dew) ? -1 : (w.dew >= 26 ? 5 : w.dew >= 24 ? 4 : w.dew >= 20 ? 3 : w.dew >= 16 ? 2 : w.dew >= 10 ? 1 : 0));
     }
 
     private void gust(Wx w) {
-        header("Wind gust");
+        header(L.t("Wind gust"));
         int bf = Float.isNaN(w.gust) ? -1 : Fmt.beaufort(w.gust);
-        hero(Float.isNaN(w.gust) ? "--" : Fmt.one(w.gust) + " m/s", bf < 0 ? "" : "Force " + bf, bf >= 6, w.gustSrc);
-        chart(w.hT, w.hGust, 10.8f, "Force 6", "", "Open-Meteo model");
+        hero(Float.isNaN(w.gust) ? "--" : Fmt.one(w.gust) + " m/s", bf < 0 ? "" : L.p("Force " + bf, bf + " 級"), bf >= 6, w.gustSrc);
+        chart(w.hT, w.hGust, 10.8f, L.p("Force 6", "6 級"), "", L.t("Open-Meteo model"));
         rows();
-        row("Average wind", Float.isNaN(w.wind) ? "--" : Fmt.one(w.wind) + " m/s · Force " + Fmt.beaufort(w.wind));
-        row("Direction", Fmt.dir(w.windDir));
+        row(L.t("Average wind"), Float.isNaN(w.wind) ? "--" : Fmt.one(w.wind) + L.p(" m/s · Force " + Fmt.beaufort(w.wind), " m/s · " + Fmt.beaufort(w.wind) + " 級"));
+        row(L.t("Direction"), Fmt.dir(w.windDir));
         scale(new String[]{"≤ F3 · < 5.5", "F4 · 5.5–7.9", "F5 · 8.0–10.7", "F6 · 10.8–13.8", "F7 · 13.9–17.1", "≥ F8 · ≥ 17.2"},
-                new String[]{"Light", "Moderate", "Fresh", "Strong · hard to cycle", "Near gale", "Gale"},
+                L.zh() ? new String[]{"微風", "和風", "清勁風", "強風 · 騎車吃力", "疾風", "大風"} : new String[]{"Light", "Moderate", "Fresh", "Strong · hard to cycle", "Near gale", "Gale"},
                 bf < 0 ? -1 : Math.max(0, Math.min(5, bf - 3)));
     }
 
     private void aqi(Wx w) {
-        header("Air quality");
+        header(L.t("Air quality"));
         String src = w.aqiSrc;
         if (w.air != null && w.air.time > 0) src += " · " + Fmt.hm(w.air.time);
         hero(w.aqi < 0 ? "--" : String.valueOf(w.aqi), Fmt.aqiTag(w.aqi), w.aqi > 100, src);
@@ -91,34 +90,34 @@ public final class DetailActivity extends BaseActivity {
                 if (m.hT[k] == w.hT[i]) { if (k < m.hAqi.length && m.hAqi[k] >= 0) h[i] = m.hAqi[k]; break; }
             }
         }
-        chart(w.hT, h, 100f, "100", "", "Model forecast · US AQI");
+        chart(w.hT, h, 100f, "100", "", L.t("Model forecast · US AQI"));
         rows();
         Air a = w.air;
         if (a != null) {
-            if (a.pollutant != null && a.pollutant.length() > 0) row("Main pollutant", a.pollutant);
+            if (a.pollutant != null && a.pollutant.length() > 0) row(L.t("Main pollutant"), a.pollutant);
             gas("PM2.5", a.pm25, "µg/m³");
             gas("PM10", a.pm10, "µg/m³");
-            gas("Ozone O₃", a.o3, a.unitGas());
-            gas("Nitrogen dioxide NO₂", a.no2, a.unitGas());
-            gas("Sulfur dioxide SO₂", a.so2, a.unitGas());
-            gas("Carbon monoxide CO", a.co, a.unitCo());
+            gas(L.t("Ozone O₃"), a.o3, a.unitGas());
+            gas(L.t("Nitrogen dioxide NO₂"), a.no2, a.unitGas());
+            gas(L.t("Sulfur dioxide SO₂"), a.so2, a.unitGas());
+            gas(L.t("Carbon monoxide CO"), a.co, a.unitCo());
         }
         int lv = w.aqi < 0 ? -1 : w.aqi <= 50 ? 0 : w.aqi <= 100 ? 1 : w.aqi <= 150 ? 2 : w.aqi <= 200 ? 3 : w.aqi <= 300 ? 4 : 5;
         scale(new String[]{"0–50", "51–100", "101–150", "151–200", "201–300", "301–500"},
-                new String[]{"Good", "Moderate", "Unhealthy for sensitive groups", "Unhealthy", "Very unhealthy", "Hazardous"}, lv);
+                L.zh() ? new String[]{"良好", "普通", "對敏感族群不健康", "對所有族群不健康", "非常不健康", "危害"} : new String[]{"Good", "Moderate", "Unhealthy for sensitive groups", "Unhealthy", "Very unhealthy", "Hazardous"}, lv);
     }
 
     private void uv(Wx w) {
-        header("UV index");
+        header(L.t("UV index"));
         hero(Float.isNaN(w.uv) ? "--" : String.valueOf(Math.round(w.uv)), Fmt.uvTag(w.uv), !Float.isNaN(w.uv) && w.uv >= 8,
                 (w.uvWhen.length() > 0 ? w.uvWhen + " · " : "") + w.uvSrc);
-        chart(w.hT, w.hUv, 8f, "Very high", "", "Open-Meteo model");
+        chart(w.hT, w.hUv, 8f, L.p("Very high", "過量"), "", L.t("Open-Meteo model"));
         rows();
         float now = w.hUv.length > 0 ? w.hUv[0] : Float.NaN;
-        row("Now", Float.isNaN(now) ? "--" : Fmt.one(now));
+        row(L.t("Now"), Float.isNaN(now) ? "--" : Fmt.one(now));
         float u = w.uv;
         scale(new String[]{"0–2", "3–5", "6–7", "8–10", "≥ 11"},
-                new String[]{"Low", "Moderate", "High", "Very high", "Extreme"},
+                L.zh() ? new String[]{"低量", "中量", "高量", "過量", "危險"} : new String[]{"Low", "Moderate", "High", "Very high", "Extreme"},
                 Float.isNaN(u) ? -1 : (u >= 11 ? 4 : u >= 8 ? 3 : u >= 6 ? 2 : u >= 3 ? 1 : 0));
     }
 
@@ -161,7 +160,7 @@ public final class DetailActivity extends BaseActivity {
     }
 
     private void chart(long[] t, float[] v, float thr, String thrLabel, String unit, String src) {
-        label("24 hours");
+        label(L.t("24 hours"));
         col.addView(new Chart(this, t, v, thr, thrLabel, unit));
         TextView s = Ui.tv(this, 11, Ui.TER, Ui.regular);
         s.setText(src);
@@ -207,7 +206,7 @@ public final class DetailActivity extends BaseActivity {
 
     /** 分級表：目前所在的那一級整列反白。 */
     private void scale(String[] range, String[] name, int cur) {
-        label("Scale");
+        label(L.t("Scale"));
         for (int i = 0; i < range.length; i++) {
             boolean on = i == cur;
             LinearLayout r = new LinearLayout(this);
@@ -295,7 +294,7 @@ public final class DetailActivity extends BaseActivity {
         @Override
         protected void onDraw(Canvas c) {
             if (iMax < 0) {
-                c.drawText("No data", getWidth() / 2f, getHeight() / 2f, pAxis);
+                c.drawText(L.t("No data"), getWidth() / 2f, getHeight() / 2f, pAxis);
                 return;
             }
             // 折線先算好：小字 (門檻、數值) 放的位置要閃開它
@@ -387,7 +386,7 @@ public final class DetailActivity extends BaseActivity {
             float by = getHeight() - Ui.dpf(6);
             for (int i = 0; i < t.length && i < v.length; i += 3) {
                 int h = Fmt.hour(t[i]);
-                c.drawText(i == 0 ? "Now" : (h < 10 ? "0" + h : String.valueOf(h)), x(i), by, pAxis);
+                c.drawText(i == 0 ? L.t("Now") : (h < 10 ? "0" + h : String.valueOf(h)), x(i), by, pAxis);
             }
         }
     }

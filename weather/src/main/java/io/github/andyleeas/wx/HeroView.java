@@ -229,9 +229,9 @@ final class HeroView extends View {
         for (int i = 0; i < 2 && i < w.warns.size(); i++) {
             Cwa.Warn x = w.warns.get(i);
             String t = x.title();
-            warnFill[i] = t != null && t.toLowerCase(java.util.Locale.US).endsWith(" warning");
+            warnFill[i] = x.warning();
             warn[i] = fit(t, pWarn, inner - Ui.dpf(24));
-            warnSub[i] = x.end > 0 ? fit("Until " + (Fmt.epochDay(x.end) == Fmt.epochDay(Fmt.nowSec()) ? "" : Fmt.md(x.end) + " ") + Fmt.hm(x.end), pWarnSub, inner - Ui.dpf(24)) : "";
+            warnSub[i] = x.end > 0 ? fit(L.p("Until ", "至 ") + (Fmt.epochDay(x.end) == Fmt.epochDay(Fmt.nowSec()) ? "" : Fmt.md(x.end) + " ") + Fmt.hm(x.end), pWarnSub, inner - Ui.dpf(24)) : "";
         }
         sTemp = Fmt.deg(w.temp);
         float tempW = pTemp.measureText(sTemp);
@@ -242,44 +242,44 @@ final class HeroView extends View {
         condLayout = w.text != null && !sCond.equals(w.text)
                 ? new StaticLayout(w.text, pCond, Math.max(1, (int) side), Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false) : null;
         if (condLayout == null) { condOpen = false; condT = 0; }
-        sFeels = Float.isNaN(w.feels) ? "" : fit("Feels " + Fmt.deg(w.feels), pSub, side);
-        sToday = w.dMax.length > 0 ? fit("Today " + Fmt.deg(w.dMin[0]) + " / " + Fmt.deg(w.dMax[0]), pSub, side) : "";
+        sFeels = Float.isNaN(w.feels) ? "" : fit(L.p("Feels ", "體感 ") + Fmt.deg(w.feels), pSub, side);
+        sToday = w.dMax.length > 0 ? fit(L.p("Today ", "今天 ") + Fmt.deg(w.dMin[0]) + " / " + Fmt.deg(w.dMax[0]), pSub, side) : "";
         sNowSrc = fit(w.nowSrc, pSrc, inner);
 
         sRain = fit(w.rainMain(), pRain, inner);
         sRain2 = fit(w.rainSub(), pSub, inner);   // 12-05：補充放第二行小字
         sRainSrc = fit(w.rainLineSrc(), pSrc, inner);
         StringBuilder past = new StringBuilder();
-        if (!Float.isNaN(w.rain1h)) past.append("1 hr ").append(Fmt.mm(w.rain1h)).append(" mm");
-        if (!Float.isNaN(w.rainDay)) past.append(past.length() > 0 ? " · " : "").append("Today ").append(Fmt.mm(w.rainDay)).append(" mm");
+        if (!Float.isNaN(w.rain1h)) past.append(L.p("1 hr ", "1 小時 ")).append(Fmt.mm(w.rain1h)).append(" mm");
+        if (!Float.isNaN(w.rainDay)) past.append(past.length() > 0 ? " · " : "").append(L.p("Today ", "今日 ")).append(Fmt.mm(w.rainDay)).append(" mm");
         sPast = fit(past.toString(), pSub, inner);
         sPastSrc = past.length() > 0 ? fit(w.rainSrc, pSrc, inner) : "";
 
         float cw = inner / 2 - Ui.dpf(12);
         // 露點
-        cLabel[0] = "Dew point";
+        cLabel[0] = L.t("Dew point");
         cVal[0] = Float.isNaN(w.dew) ? "--" : Math.round(w.dew) + "°";
         cUnit[0] = "";
         cTag[0] = Fmt.dewTag(w.dew);
         cHot[0] = !Float.isNaN(w.dew) && w.dew >= 20;
         cSrc[0] = fit(w.dewSrc, pSrc, cw);
         // 陣風
-        cLabel[1] = "Gust";
+        cLabel[1] = L.t("Gust");
         cVal[1] = w.gustText();
         cUnit[1] = Float.isNaN(w.gust) ? "" : "m/s";
         int bf = Float.isNaN(w.gust) ? -1 : Fmt.beaufort(w.gust);
-        cTag[1] = bf < 0 ? "" : "F" + bf;
+        cTag[1] = bf < 0 ? "" : L.p("F" + bf, bf + " 級");
         cHot[1] = bf >= 6; // 6 級以上騎車明顯受影響
         cSrc[1] = fit(w.gustSrc, pSrc, cw);
         // AQI
-        cLabel[2] = "AQI";
+        cLabel[2] = L.t("AQI");
         cVal[2] = w.aqi < 0 ? "--" : String.valueOf(w.aqi);
         cUnit[2] = "";
         cTag[2] = Fmt.aqiTag(w.aqi);
         cHot[2] = w.aqi > 100;
         cSrc[2] = fit(w.aqiSrc, pSrc, cw);
         // 紫外線
-        cLabel[3] = w.uvWhen.length() > 0 ? "UV · " + w.uvWhen : "UV";
+        cLabel[3] = w.uvWhen.length() > 0 ? L.t("UV") + " · " + w.uvWhen : L.t("UV");
         cVal[3] = Float.isNaN(w.uv) ? "--" : String.valueOf(Math.round(w.uv));
         cUnit[3] = "";
         cTag[3] = Fmt.uvTag(w.uv);

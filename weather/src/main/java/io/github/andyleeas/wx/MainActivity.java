@@ -34,6 +34,8 @@ import java.util.concurrent.Executors;
  * 雷達、一週、資料來源可以收折（狀態會記住）；多行的小灰字預設只顯示一行，點一下展開。
  */
 public final class MainActivity extends BaseActivity implements Repo.Listener {
+    @Override boolean swipeBack() { return false; }   // 左右是換地點
+
     private TextView place, status, hourSrc, radarSrc, dailySrc, sources;
     private PageBars dots;
     private BackPull backPull;
@@ -195,7 +197,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         hl.addView(status);
         head.addView(hl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         TextView set = Ui.tv(this, 15, Ui.SEC, Ui.regular);
-        set.setText("Settings");
+        set.setText(L.t("Settings"));
         set.setPadding(Ui.dp(14), Ui.dp(12), Ui.dp(14), Ui.dp(12));
         set.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { startActivity(new Intent(MainActivity.this, SettingsActivity.class)); }
@@ -227,7 +229,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         col.addView(hero, hlp);
 
         // 24 小時：不收折，只把三行來源收成一行
-        Sec sh = section(col, "24 hours", null, true);
+        Sec sh = section(col, L.t("24 hours"), null, true);
         hourSrc = srcText(sh);
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hourScroll = hs;
@@ -238,7 +240,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         hs.addView(hourly);
         sh.add(hs);
 
-        Sec sd = section(col, "7 days", "daily", true);
+        Sec sd = section(col, L.t("7 days"), "daily", true);
         dailySrc = srcText(sd);
         daily = new DailyView(this);
         sd.add(daily);
@@ -249,7 +251,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         daily.setLayoutParams(dlp);
 
         // 雷達實用度較低，放在一週下面
-        secRadar = section(col, "Radar", "radar", true);
+        secRadar = section(col, L.t("Radar"), "radar", true);
         radarSrc = srcText(secRadar);
         radar = new RadarView(this);
         secRadar.add(radar);
@@ -260,7 +262,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
             }
         };
 
-        Sec ss = section(col, "Sources", "sources", false);
+        Sec ss = section(col, L.t("Sources"), "sources", false);
         sources = Ui.tv(this, 12, Ui.TER, Ui.regular);
         sources.setLineSpacing(Ui.dp(5), 1f);
         sources.setPadding(Ui.dp(20), Ui.dp(4), Ui.dp(20), 0);
@@ -373,7 +375,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         }
         boolean open = unfolded.contains(t);
         String body = open ? full : full.substring(0, nl);
-        String tail = open ? "   Less" : "  … More";
+        String tail = open ? L.p("   Less", "   收起") : L.p("  … More", "  … 更多");
         SpannableString sp = new SpannableString(body + tail);
         // 「展開／收合」用比小灰字亮一階的顏色，看得出可以點
         sp.setSpan(new ForegroundColorSpan(Ui.SEC), body.length(), sp.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -473,7 +475,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         if (page > 0) return Places.favs().get(page - 1).name;
         double la = Prefs.dbl("autoLat", 0), lo = Prefs.dbl("autoLon", 0);
         String n = Geo.km(la, lo, Prefs.dbl("autoNameLat", 0), Prefs.dbl("autoNameLon", 0)) < 2 ? Prefs.str("autoName") : null;
-        return n != null ? n : (Prefs.lng("locAt") > 0 ? "Current location" : "臺北市 (no location)");
+        return n != null ? n : (Prefs.lng("locAt") > 0 ? L.t("Current location") : L.p("臺北市 (no location)", "臺北市 (未定位)"));
     }
 
     // ------------------------------------------------------------------ 隔壁頁先填好 (換頁 T2)
@@ -515,7 +517,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
             }
         }
         bind(p, w, nameOf(idx, w), false);
-        p.radar.setMessage("Loading…");
+        p.radar.setMessage(L.t("Loading…"));
         dotsFor(p, idx);
         p.scroll.scrollTo(0, 0);
         p.hourScroll.scrollTo(0, 0);
@@ -741,7 +743,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         pullBusy = false;
         h.removeCallbacks(pullGiveUp);
         boolean failed = w == null || w.error != null;
-        pullMsg = failed ? "Update failed" : "Up to date";
+        pullMsg = failed ? L.t("Update failed") : L.t("Up to date");
         if (pull < Ui.dpf(48)) animPull(Ui.dpf(48), 200);
         paintPull();
         h.postDelayed(new Runnable() {
@@ -805,7 +807,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         use(np);
         op.radar.stop();
         op.radar.setFrames(null, new Bitmap[0], new long[0], 0);   // 雷達影格只留目前那頁 (記憶體)
-        op.radar.setMessage("Loading…");
+        op.radar.setMessage(L.t("Loading…"));
         op.scroll.scrollTo(0, 0);
         switching = false;
         disarm();
@@ -899,7 +901,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
      * 剛好有 2 分鐘內的已知位置就先換上；同時重新定位，換了地方 (2 km) 再更新一次新地點。
      */
     private void refresh(final boolean force) {
-        status.setText("Updating…");
+        status.setText(L.t("Updating…"));
         if (!Prefs.bool("manual", false) && Locator.hasPermission(this)) {
             android.location.Location r = Locator.recent(this, 2 * 60 * 1000L);
             if (r != null) {
@@ -954,7 +956,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         final boolean full = secRadar.open;
         final RadarView rv = radar;   // 載入途中換了頁：結果不貼到新的那頁
         final double lat = Prefs.dbl("lat", Repo.DEF_LAT), lon = Prefs.dbl("lon", Repo.DEF_LON);
-        if (full) radar.setMessage("Loading…");
+        if (full) radar.setMessage(L.t("Loading…"));
         radarIo.execute(new Runnable() {
             @Override public void run() {
                 Bitmap base = null;
@@ -970,7 +972,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
                         for (int i = 0; i < fr.length; i++) fr[i] = Radar.alphaBitmap(f.e[i]);
                     }
                 } catch (Throwable e) {
-                    err = "Couldn't load";
+                    err = L.t("Couldn't load");
                 }
                 final Bitmap fb = base;
                 final Bitmap[] ff = fr;
@@ -982,7 +984,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
                         if (isFinishing()) return;
                         if (rv != radar) { if (needRadar()) loadRadar(); return; }
                         if (fe != null || fx == null) {
-                            if (full) radar.setMessage(fe == null ? "Couldn't load" : fe);
+                            if (full) radar.setMessage(fe == null ? L.t("Couldn't load") : fe);
                             return;
                         }
                         castAt = System.currentTimeMillis();
@@ -1063,20 +1065,20 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
     private void bind(Pg p, Wx w, String placeName, boolean main) {
         setIfChanged(p.place, placeName);
         String s;
-        if (main && Repo.busy) s = Repo.progress != null ? Repo.progress : "Updating…";   // 例：CWA updated · Open-Meteo…
-        else if (w.error != null) s = "Update failed" + (w.syncAt > 0 ? " · " + Fmt.hm(w.syncAt) : "");
-        else if (w.syncAt > 0) s = "Updated " + Fmt.hm(w.syncAt);
-        else s = "Not updated yet";
+        if (main && Repo.busy) s = Repo.progress != null ? Repo.progress : L.t("Updating…");   // 例：CWA updated · Open-Meteo…
+        else if (w.error != null) s = L.t("Update failed") + (w.syncAt > 0 ? " · " + Fmt.hm(w.syncAt) : "");
+        else if (w.syncAt > 0) s = L.p("Updated ", "更新於 ") + Fmt.hm(w.syncAt);
+        else s = L.t("Not updated yet");
         setIfChanged(p.status, s);
         p.hero.setWx(w);
         p.hourly.setWx(w);
         p.daily.setWx(w);
-        setFold(p.hourSrc, "Temp " + w.hTempSrc + "\nChance " + w.popSrc + "\nRain " + w.hMmSrc);
+        setFold(p.hourSrc, L.p("Temp ", "溫度 ") + w.hTempSrc + L.p("\nChance ", "\n降雨機率 ") + w.popSrc + L.p("\nRain ", "\n雨量 ") + w.hMmSrc);
         setFold(p.radarSrc, "RainViewer · © OpenStreetMap © CARTO");
         setFold(p.dailySrc, w.dSrc);
         StringBuilder b = new StringBuilder();
         // EVO：更新失敗時把每個來源失敗的原因列在最上面 (4.1 連不上時要靠這個查)
-        if (w.error != null) b.append("Last update failed:\n").append(w.error).append("\n\n");
+        if (w.error != null) b.append(L.p("Last update failed:\n", "上次更新失敗：\n")).append(w.error).append("\n\n");
         for (String x : w.sources) b.append(x).append('\n');
         setIfChanged(p.sources, b.toString().trim());
     }

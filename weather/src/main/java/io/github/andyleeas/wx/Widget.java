@@ -83,7 +83,7 @@ final class Widget {
         String dewTag = Fmt.dewTag(w.dew);
         boolean hot = !Float.isNaN(w.dew) && w.dew >= 20;
         if (kind == LARGE) v.setTextViewText(R.id.w_v1, Float.isNaN(w.dew) ? "--" : Math.round(w.dew) + "°");
-        else v.setTextViewText(R.id.w_dew, Float.isNaN(w.dew) ? "Dew --" : "Dew " + Math.round(w.dew) + "°");
+        else v.setTextViewText(R.id.w_dew, Float.isNaN(w.dew) ? L.p("Dew --", "露點 --") : L.p("Dew ", "露點 ") + Math.round(w.dew) + "°");
         tag(v, dewTag, hot);
 
         String rain = w.rainMain();   // 12-05：小工具一行放不下補充，只放主句
@@ -101,9 +101,9 @@ final class Widget {
             case WIDE: {
                 v.setTextViewText(R.id.w_place, w.place + " · " + time + (w.warns.isEmpty() ? "" : " · " + w.warns.get(0).title()));
                 StringBuilder b = new StringBuilder();
-                if (!Float.isNaN(w.gust)) b.append("Gust ").append(Fmt.one(w.gust));
-                if (w.aqi >= 0) b.append(b.length() > 0 ? " · " : "").append("AQI ").append(w.aqi);
-                if (!Float.isNaN(w.uv)) b.append(b.length() > 0 ? " · " : "").append("UV ").append(Math.round(w.uv));
+                if (!Float.isNaN(w.gust)) b.append(L.p("Gust ", "陣風 ")).append(Fmt.one(w.gust));
+                if (w.aqi >= 0) b.append(b.length() > 0 ? " · " : "").append(L.p("AQI ", "空品 ")).append(w.aqi);
+                if (!Float.isNaN(w.uv)) b.append(b.length() > 0 ? " · " : "").append(L.p("UV ", "紫外線 ")).append(Math.round(w.uv));
                 v.setTextViewText(R.id.w_mid, b.toString());
                 break;
             }
@@ -117,7 +117,7 @@ final class Widget {
                 int warnH = 0;
                 if (!w.warns.isEmpty()) {
                     Cwa.Warn x = w.warns.get(0);
-                    v.setTextViewText(R.id.w_warn, x.title() + (x.end > 0 ? "  until " + Fmt.hm(x.end) : ""));
+                    v.setTextViewText(R.id.w_warn, x.title() + (x.end > 0 ? L.p("  until ", "  至 ") + Fmt.hm(x.end) : ""));
                     v.setViewVisibility(R.id.w_warn, View.VISIBLE);
                     warnH = 26;
                 } else {
@@ -241,7 +241,7 @@ final class Widget {
             }
             if (i % 3 == 0) {
                 int hr = Fmt.hour(w.hT[i]);
-                c.drawText(i == 0 ? "Now" : (hr < 10 ? "0" + hr : String.valueOf(hr)), x, H - 2 * d, th);
+                c.drawText(i == 0 ? L.t("Now") : (hr < 10 ? "0" + hr : String.valueOf(hr)), x, H - 2 * d, th);
             }
         }
         return b;

@@ -8,6 +8,7 @@
   - `tools/TlsTest.java` 拿掉了 EVO 桌面複本 (`TlsApp`) 的測試；`tools/tls-test.sh` 只測 `weather/`。
 - `app/` 是外殼：applicationId `io.github.andyleeas.bwweather`、名稱 `BW Weather` (`app/src/main/res/values/strings.xml` 蓋掉模組的 `wx_app_name`)。
 - **簽章金鑰不能進 repo** (公開)：CI 從 Secrets 解出 `BW_KEYSTORE_B64` (base64 的 .jks)、`BW_KEYSTORE_PASSWORD`；沒有就用 runner 的 debug 金鑰並出警告。
+- 語言 (12-10)：天氣模組的 `L` 依套件判斷，這裡 (不是 `io.github.andyleeas.evo`) 預設繁體中文、狀態列導覽列預設不藏。README 提到的介面文字用中文介面的字。
 - 發布：先寫 `release-notes/v<版本>.md` (給使用者看的更新說明)，再由使用者 push `v*` 標籤 (這個工作環境不能推標籤、也不能編輯 Release)，CI 建好 APK 並發到 Releases，標題「BW Weather <版本>」。改版時記得加 `app/build.gradle` 的 `versionCode`。
 - README 是寫給使用者的，不要放開發討論；開發相關寫在這裡。
 - 規則同 EVO：純 Java、零依賴、API 16 以後的方法要加 `SDK_INT` 守衛 (CI 的 Lint NewApi 會擋)、介面英文、程式註解與 commit 用繁體中文。commit 直接推 `main`，等 Actions 成功才回報。
