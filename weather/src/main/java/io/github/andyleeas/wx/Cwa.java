@@ -90,7 +90,7 @@ final class Cwa {
                 String cn = J.str(J.get(c, "CoordinateName"));
                 double la = J.num(J.get(c, "StationLatitude")), lo = J.num(J.get(c, "StationLongitude"));
                 if (Double.isNaN(la) || Double.isNaN(lo)) continue;
-                if (Double.isNaN(lat) || (cn != null && cn.toUpperCase().contains("WGS84"))) { lat = la; lon = lo; }
+                if (Double.isNaN(lat) || (cn != null && cn.toUpperCase(java.util.Locale.ROOT).contains("WGS84"))) { lat = la; lon = lo; }
             }
         } else if (coords instanceof JSONObject) {
             lat = J.num(J.find(coords, "StationLatitude"));
@@ -212,7 +212,7 @@ final class Cwa {
         final HashMap<String, ArrayList<Pt>> m = new HashMap<>();
 
         ArrayList<Pt> get(String k) {
-            ArrayList<Pt> l = m.get(k.toLowerCase());
+            ArrayList<Pt> l = m.get(k.toLowerCase(java.util.Locale.ROOT));
             return l == null ? new ArrayList<Pt>() : l;
         }
 
@@ -290,7 +290,7 @@ final class Cwa {
                         p.text = J.str(v.opt(key));
                         p.v = J.num(v.opt(key));
                         if (!Float.isNaN(p.v) && p.v <= -90) p.v = Float.NaN;
-                        String lk = key.toLowerCase();
+                        String lk = key.toLowerCase(java.util.Locale.ROOT);
                         ArrayList<Pt> l = fc.m.get(lk);
                         if (l == null) { l = new ArrayList<>(); fc.m.put(lk, l); }
                         l.add(p);

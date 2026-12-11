@@ -412,6 +412,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
     protected void onDestroy() {
         super.onDestroy();
         Repo.removeListener(this);
+        h.removeCallbacksAndMessages(null);   // 排好的延遲工作 (換頁、套用更新、拉動放棄) 不要在關掉後才跑
         radarIo.shutdownNow();
     }
 
@@ -487,7 +488,8 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
     // ------------------------------------------------------------------ 隔壁頁先填好 (換頁 T2)
     private final Runnable bindSparesR = new Runnable() {
         @Override public void run() {
-            if (switching || dragging || armed || scrollBusy() || isFinishing()) { h.postDelayed(this, 300); return; }
+            if (isFinishing()) return;   // 12-12：原本關掉後還每 0.3 秒重排自己，整個畫面留在記憶體、永遠不停
+            if (switching || dragging || armed || scrollBusy()) { h.postDelayed(this, 300); return; }
             int here = Places.page(Places.favs());
             // 一次只填一頁 (一頁要排版幾十 ms，不要兩頁疊在同一格)
             for (int d = -1; d <= 1; d += 2) {
@@ -970,6 +972,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         final RadarView rv = radar;   // 載入途中換了頁：結果不貼到新的那頁
         final double lat = Prefs.dbl("lat", Repo.DEF_LAT), lon = Prefs.dbl("lon", Repo.DEF_LON);
         if (full) radar.setMessage(L.t("Loading…"));
+        if (radarIo.isShutdown()) return;   // 畫面已關：不要丟工作 (會 RejectedExecutionException 當掉)
         radarIo.execute(new Runnable() {
             @Override public void run() {
                 Bitmap base = null;
@@ -1028,6 +1031,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
     private void backfillRadar(final RadarView rv, final double lat, final double lon) {
         if (backfilling || !Radar.freeNet()) return;
         backfilling = true;
+        if (radarIo.isShutdown()) return;   // 畫面已關：不要丟工作 (會 RejectedExecutionException 當掉)
         radarIo.execute(new Runnable() {
             @Override public void run() {
                 Bitmap base = null;
