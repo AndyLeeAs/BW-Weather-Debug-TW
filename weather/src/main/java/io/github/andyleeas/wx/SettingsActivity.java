@@ -27,8 +27,8 @@ public final class SettingsActivity extends BaseActivity {
     }
 
     private static String[] toggleSub() {
-        return L.zh() ? new String[]{"預計 30–60 分鐘內下雨", "明天降溫或升溫 8°C", "你所在的縣市發布新特報"}
-                : new String[]{"Rain expected within 30–60 min", "Tomorrow 8°C colder or warmer", "New alert issued for your county"};
+        return L.zh() ? new String[]{"預計 1 小時內下雨", "明天降溫或升溫 8°C", "你所在的縣市發布新特報"}
+                : new String[]{"Rain expected within the hour", "Tomorrow 8°C colder or warmer", "New alert issued for your county"};
     }
 
     // 語言、系統列：存檔時才寫入 (同推播開關)
@@ -45,7 +45,7 @@ public final class SettingsActivity extends BaseActivity {
             + "from the Open-Meteo CAMS model (US AQI).\n\n"
             + "Notifications\n"
             + "Only when something happens. No daily routine notifications.\n"
-            + "· Rain soon: radar extrapolation says rain will start at your location within 30–60 min, or the CWA 1-hour rain "
+            + "· Rain soon: radar extrapolation says rain will start at your location within 10–60 min, or the CWA 1-hour rain "
             + "forecast says at least 1 mm near you. Radar is only checked "
             + "every 10 min between 06–23, and only when the chance of rain for these 3 hours is ≥ 30% or rain is within 60 km; "
             + "no repeat within 90 min. Afternoon storms often form on the spot, so some can be missed.\n"
@@ -79,7 +79,7 @@ public final class SettingsActivity extends BaseActivity {
             + "到 data.moenv.gov.tw 申請。有金鑰時，空品來自最近的國家空品測站；沒有時來自 Open-Meteo CAMS 模式 (美國 AQI)。\n\n"
             + "通知\n"
             + "只在有事時通知，沒有每天的例行通知。\n"
-            + "· 快要下雨：雷達外推預計 30–60 分鐘內你這裡會開始下雨，或氣象署 1 小時降水預報說你附近至少 1 mm。雷達只在 06–23 點每 10 分鐘看一次，"
+            + "· 快要下雨：雷達外推預計 10–60 分鐘內你這裡會開始下雨，或氣象署 1 小時降水預報說你附近至少 1 mm。雷達只在 06–23 點每 10 分鐘看一次，"
             + "而且要這 3 小時降雨機率 ≥ 30% 或 60 km 內有雨才看；90 分鐘內不重複。午後雷陣雨常是就地生成，可能漏掉。\n"
             + "· 氣溫大變化：明天高溫比今天低 ≥ 8°C、明天早上低溫低 ≥ 6°C，或明天高 ≥ 8°C。一天最多一次，07–21 點。\n"
             + "· 官方特報：你所在縣市有新的氣象署特報。每則只通知一次 (要氣象署金鑰)。\n\n"

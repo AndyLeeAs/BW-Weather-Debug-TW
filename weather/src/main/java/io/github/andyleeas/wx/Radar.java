@@ -93,29 +93,35 @@ final class Radar {
         long[] have = stored();
         if (have.length == 0) throw err != null ? err : new Exception("No radar frames");
         long newest = have[have.length - 1];
+        // 往回找多遠：要幾張就幾個 10 分鐘，但至少 30 分鐘 (背景追蹤 10～20 分鐘一次，只要 2 張時上一張常是 20 分鐘前的)
+        long span = Math.max((want - 1) * 600L, 1800L) + 120;
+        int[] need = rowsFor(lat);
         ArrayList<Long> pick = new ArrayList<>();
+        ArrayList<byte[]> got = new ArrayList<>();
+        HashSet<String> keep = new HashSet<>();
         for (int i = have.length - 1; i >= 0 && pick.size() < want; i--) {
-            if (newest - have[i] > (want - 1) * 600L + 120) break;
+            if (newest - have[i] > span) break;
+            String key = have[i] + "/" + Math.round(lat * 200) + "/" + Math.round(lon * 200);
+            byte[] e = crops.get(key);
+            if (e == null) {
+                int[] rows = new int[2];
+                byte[] g = read(have[i], rows);
+                // Wi-Fi 補的影格只有當時那個地點附近幾排：蓋不住這個地點的畫面就不用 (不然會被當成「沒下雨」)
+                if (rows[0] > need[0] || rows[1] < need[1]) continue;
+                e = crop(g, lat, lon);
+            }
+            keep.add(key);
+            crops.put(key, e);
             pick.add(0, have[i]);
+            got.add(0, e);
         }
+        crops.keySet().retainAll(keep);
         Frames f = new Frames();
         f.lat = lat;
         f.lon = lon;
         f.t = new long[pick.size()];
-        f.e = new byte[pick.size()][];
-        HashSet<String> keep = new HashSet<>();
-        for (int i = 0; i < f.t.length; i++) {
-            f.t[i] = pick.get(i);
-            String key = f.t[i] + "/" + Math.round(lat * 200) + "/" + Math.round(lon * 200);
-            keep.add(key);
-            byte[] e = crops.get(key);
-            if (e == null) {
-                e = crop(read(f.t[i]), lat, lon);
-                crops.put(key, e);
-            }
-            f.e[i] = e;
-        }
-        crops.keySet().retainAll(keep);
+        f.e = got.toArray(new byte[0][]);
+        for (int i = 0; i < f.t.length; i++) f.t[i] = pick.get(i);
         return f;
     }
 
@@ -137,17 +143,28 @@ final class Radar {
         if (have.length > 0 && now - checkedAt < 120000) return;
         // 新的一張大約在整 10 分過後 7 分鐘出現：最新的那張還不到 17 分鐘就不用問
         if (have.length > 0 && now / 1000 - have[have.length - 1] < 16 * 60) return;
+        long t = pngTime();
+        checkedAt = now;
+        if (have.length > 0 && Arrays.binarySearch(have, t) >= 0) return;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            byte[] png = Net.bytes(S3 + "Observation/O-A0058-006.png");
+            // 問時間和抓圖之間剛好換了新的一張 (約每 10 分鐘一次)：時間會標錯，再問一次對得上才存
+            long t2 = pngTime();
+            if (t2 != t) { t = t2; continue; }
+            write(t, decodePng(png), 0, G - 1);
+            prune();
+            return;
+        }
+        throw new Exception("Radar kept changing");
+    }
+
+    /** O-A0058-006.json (約 1 KB) 寫的那張雷達圖是幾點 (UTC 秒)。 */
+    private static long pngTime() throws Exception {
         String js = Net.get(S3 + "Observation/O-A0058-006.json");
         int k = js.indexOf("\"DateTime\"");
         if (k < 0) throw new Exception("No radar time");
         int q = js.indexOf('"', js.indexOf(':', k) + 1);
-        long t = Grid.isoSec(js.substring(q + 1, js.indexOf('"', q + 1)));
-        checkedAt = now;
-        if (have.length > 0 && Arrays.binarySearch(have, t) >= 0) return;
-        byte[] png = Net.bytes(S3 + "Observation/O-A0058-006.png");
-        byte[] g = decodePng(png);
-        write(t, g, 0, G - 1);
-        prune();
+        return Grid.isoSec(js.substring(q + 1, js.indexOf('"', q + 1)));
     }
 
     // ================================================================== PNG → 600×600 dBZ
@@ -288,7 +305,8 @@ final class Radar {
         if (!tmp.renameTo(new File(dir(), t + ".f"))) throw new Exception("radar save");
     }
 
-    private static byte[] read(long t) throws Exception {
+    /** rows[0..1] 填這張有資料的列 (PNG 是全部，Wi-Fi 補的只有當時畫面那幾排)。 */
+    private static byte[] read(long t, int[] rows) throws Exception {
         File f = new File(dir(), t + ".f");
         InputStream in = new FileInputStream(f);
         byte[] raw;
@@ -301,12 +319,28 @@ final class Radar {
         }
         if (raw.length < 8 || raw[0] != 'R' || raw[1] != 'F' || raw[2] != '1') throw new Exception("radar file");
         int r0 = ((raw[4] & 255) << 8) | (raw[5] & 255), r1 = ((raw[6] & 255) << 8) | (raw[7] & 255);
+        rows[0] = r0;
+        rows[1] = r1;
         byte[] g = new byte[G * G];
         Inflater inf = new Inflater();
         inf.setInput(raw, 8, raw.length - 8);
         inf.inflate(g, r0 * G, (r1 - r0 + 1) * G);
         inf.end();
         return g;
+    }
+
+    /** 只讀檔頭：這張有資料的列；讀不了回 null。 */
+    private static int[] rowsOf(long t) {
+        try {
+            FileInputStream in = new FileInputStream(new File(dir(), t + ".f"));
+            byte[] h = new byte[8];
+            int n = in.read(h);
+            in.close();
+            if (n < 8 || h[0] != 'R') return null;
+            return new int[]{((h[4] & 255) << 8) | (h[5] & 255), ((h[6] & 255) << 8) | (h[7] & 255)};
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** 只留 3 小時內的。 */
@@ -319,6 +353,13 @@ final class Radar {
         File old = new File(App.ctx.getCacheDir(), "base");
         String[] l = old.list();
         if (l != null) { for (String s : l) new File(old, s).delete(); old.delete(); }
+    }
+
+    /** 畫面 (N×N、每格 KM) 用到 600×600 的哪幾列 (已夾在 0..G-1)。 */
+    static int[] rowsFor(double lat) {
+        double la = lat67(lat), half = N / 2.0 * KM / 111.2;
+        int r0 = (int) Math.floor((G_LAT0 - (la + half)) / G_STEP), r1 = (int) Math.ceil((G_LAT0 - (la - half)) / G_STEP);
+        return new int[]{Math.max(0, r0), Math.min(G - 1, r1)};
     }
 
     /** 600×600 → 以使用者為中心的 N×N (每格 KM 公里)，最近點取樣。 */
@@ -397,8 +438,9 @@ final class Radar {
         long newest = have[have.length - 1];
         double la = lat67(lat), half = N / 2.0 * KM / 111.2 + 0.03;
         final int nx = 921;
-        int j0 = Math.max(0, (int) Math.floor((la - half - 18) / 0.0125));
-        int j1 = Math.min(880, (int) Math.ceil((la + half - 18) / 0.0125));
+        int j0 = Math.max(199, (int) Math.floor((la - half - 18) / 0.0125));   // 199～681：剛好蓋住 600×600 的範圍
+        int j1 = Math.min(681, (int) Math.ceil((la + half - 18) / 0.0125));
+        if (j0 > j1) return 0;
         // 這些格點列能填 600×600 的哪幾列
         int r0 = Math.max(0, (int) Math.ceil((G_LAT0 - (18 + j1 * 0.0125)) / G_STEP));
         int r1 = Math.min(G - 1, (int) Math.floor((G_LAT0 - (18 + j0 * 0.0125)) / G_STEP));
@@ -408,7 +450,10 @@ final class Radar {
         fmt.setTimeZone(TimeZone.getTimeZone("GMT+08:00"));
         for (int k = 1; k < want && done < maxNew; k++) {
             long t = newest - k * 600L;
-            if (Arrays.binarySearch(have, t) >= 0) continue;
+            if (Arrays.binarySearch(have, t) >= 0) {
+                int[] has = rowsOf(t);   // 之前在別的地點補的只有那附近幾排：蓋得住這裡才跳過
+                if (has != null && has[0] <= r0 && has[1] >= r1) continue;
+            }
             String url = S3 + "history/Observation/" + fmt.format(new java.util.Date(t * 1000)) + "compref_mosaic.xml";
             try {
                 byte[] d = gridRows(url, "mosaic", nx, j0, j1);
@@ -562,8 +607,20 @@ final class Radar {
      * 底圖：App 裡的海岸線和縣市界線 (assets/wx_coast.bin，Natural Earth 10m，公有領域；`weather/tools/make_coast.py` 產生)，
      * 不再抓網路圖片。畫成和螢幕差不多寬的 RGB_565 (原本 256 放大會糊)。
      */
-    static Bitmap basemap(Frames f) {
+    private static Bitmap baseCache;
+    private static String baseKey;
+
+    static synchronized Bitmap basemap(Frames f) {
         int S = Math.max(N, Math.min(720, App.ctx.getResources().getDisplayMetrics().widthPixels));
+        String key = S + "/" + Math.round(f.lat * 1000) + "/" + Math.round(f.lon * 1000);
+        if (baseCache != null && !baseCache.isRecycled() && key.equals(baseKey)) return baseCache;
+        Bitmap out = drawBase(f, S);
+        baseCache = out;
+        baseKey = key;
+        return out;
+    }
+
+    private static Bitmap drawBase(Frames f, int S) {
         Bitmap out = Bitmap.createBitmap(S, S, Bitmap.Config.RGB_565);
         Canvas c = new Canvas(out);
         c.drawColor(0xFF000000);

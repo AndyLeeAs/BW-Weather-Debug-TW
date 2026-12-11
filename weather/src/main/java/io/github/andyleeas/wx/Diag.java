@@ -75,7 +75,9 @@ final class Diag {
     private static String own(String host) {
         long t0 = System.currentTimeMillis();
         try {
-            byte[] r = Tls.get("https://" + host + "/", Net.trustMgr, Net.UA);
+            // S3 的根目錄是整個 bucket 的檔案清單 (幾百 KB)，改抓 1 KB 的雷達時間檔
+            String path = host.endsWith("amazonaws.com") ? "/Observation/O-A0058-006.json" : "/";
+            byte[] r = Tls.get("https://" + host + path, Net.trustMgr, Net.UA);
             return "OK own TLS · HTTP 200 · " + r.length + " bytes · " + (System.currentTimeMillis() - t0) + " ms";
         } catch (Throwable e) {
             String m = String.valueOf(e.getMessage());

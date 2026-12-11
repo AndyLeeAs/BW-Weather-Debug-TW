@@ -1034,7 +1034,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
                 Bitmap[] fr = null;
                 Radar.Frames f = null;
                 try {
-                    if (Radar.backfill(lat, lon, 7, 6) > 0) {
+                    if (Radar.backfill(lat, lon, 7, 2) > 0) {
                         f = Radar.load(lat, lon, 7);
                         base = Radar.basemap(f);
                         fr = new Bitmap[f.e.length];
@@ -1051,6 +1051,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
                         if (Geo.km(lat, lon, radarLat, radarLon) > 2) return;
                         radar.setFrames(fb, ff, fx.t, fx.kmPx);
                         radar.play();
+                        if (fx.t.length < 7) backfillRadar(rv, lat, lon);   // 還缺：再補下一批
                     }
                 });
             }
