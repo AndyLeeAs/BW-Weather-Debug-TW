@@ -9,12 +9,12 @@
 ## 功能
 
 - **目前天氣**：氣溫、體感、天氣狀況，還有四格常用指標：露點、陣風、空氣品質 (AQI)、紫外線。數值到了該注意的程度會反白提醒，點進去看 24 小時曲線和分級表。
-- **會不會下雨**：用雷達回波推算「N 分鐘後下雨」，或「1 小時內無雨 · 西南方 59 km 有雨」。
+- **會不會下雨**：用氣象署雷達回波推算「N 分鐘後下雨」，或「1 小時內無雨 · 西南方 59 km 有雨」；再參考氣象署的未來 1 小時降水預報。
 - **24 小時預報**：逐時氣溫、降雨機率、雨量 (可左右捲動)。
 - **一週預報**：每天的最高最低溫和降雨機率。
-- **雷達**：近 1 小時的降雨雷達動畫。
+- **雷達**：氣象署的降雨雷達動畫 (近 1 小時)，可以在設定整段藏起來。
 - **官方特報**：氣象署發布的特報直接顯示在最上面。
-- **多個地點**：目前位置＋常用地點 (最多 8 個)，左右滑動切換。可以搜尋地名，長按拖曳排序或刪除。
+- **多個地點**：目前位置＋常用地點 (最多 8 個)，左右滑動切換。可以搜尋鄉鎮、縣市、測站名稱 (內建，不用上網)，長按拖曳排序或刪除。
 - **推播 (可關)**：只有三種，不會每天吵你：
   - 即將下雨
   - 氣溫劇烈變化
@@ -71,12 +71,11 @@
 
 ## 資料來源
 
-- [交通部中央氣象署](https://opendata.cwa.gov.tw/)：測站實測、鄉鎮預報、特報 (需授權碼)
+- [交通部中央氣象署](https://opendata.cwa.gov.tw/)：測站實測、鄉鎮預報、特報 (需授權碼)；雷達回波、未來 1 小時降水預報 (不需授權碼)
 - [Open-Meteo](https://open-meteo.com/)：預報模式、空氣品質模式 (CC BY 4.0)
 - [環境部](https://data.moenv.gov.tw/)：空氣品質測站 (選填金鑰)
-- [RainViewer](https://www.rainviewer.com/)：雷達
-- [OpenStreetMap](https://www.openstreetmap.org/copyright) / Nominatim：地名搜尋與地點名稱 (© OpenStreetMap contributors)
-- [CARTO](https://carto.com/attributions)：雷達底圖
+- [Natural Earth](https://www.naturalearthdata.com/)：雷達底圖的海岸線和縣市界線 (公有領域，內建在 App 裡)
+- [OpenStreetMap](https://www.openstreetmap.org/copyright) / Nominatim：只在 `設定` 打開「上網查地名」時才用，查地標、地址 (© OpenStreetMap contributors)
 
 ## 常見問題
 

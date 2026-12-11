@@ -66,6 +66,11 @@ final class Wx {
 
     boolean ncValid() { return nc != null && Fmt.nowSec() - nc.base < 40 * 60; }
 
+    /** 雷達外推說不會下，但氣象署 1 小時降水預報說你附近會有 ≥ 1 mm (外推沒抓到就地生成的雨，或沒有上一張算不出移動)。 */
+    boolean qpfRain() {
+        return ncValid() && !nc.now && nc.startMin <= 0 && !Float.isNaN(nc.qpf) && nc.qpf >= Radar.QPF_RAIN;
+    }
+
     /** 一句話回答「等一下會不會下雨」。 */
     /**
      * 「會不會下雨」分兩行 (12-05 使用者選的：一行放不下，例 No rain within 1 hr · rain 47 km SW 要約 390dp)：
@@ -75,6 +80,7 @@ final class Wx {
         if (ncValid()) {
             if (nc.now) return L.p("Raining now", "正在下雨");
             if (nc.startMin > 0) return L.p("Rain in " + nc.startMin + " min", nc.startMin + " 分鐘後下雨");
+            if (qpfRain()) return L.p("Rain likely within 1 hr", "1 小時內可能下雨");
             return L.p("No rain within 1 hr", "1 小時內不會下雨");
         }
         if (!Float.isNaN(popNow)) return L.p("Chance of rain ", "降雨機率 ") + Math.round(popNow) + "%";
@@ -85,6 +91,7 @@ final class Wx {
     String rainSub() {
         if (!ncValid()) return "";
         if (nc.now || nc.startMin > 0) return Fmt.rainTag(nc.mmh);
+        if (qpfRain()) return Fmt.rainTag(nc.qpf);
         if (!Float.isNaN(nc.nearKm) && nc.nearKm < 120) {
             String d = Fmt.bearing(nc.nearDir);
             return L.zh() ? "最近的雨在" + (d.length() > 0 ? d + "方 " : " ") + Math.round(nc.nearKm) + " km"

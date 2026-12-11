@@ -20,3 +20,8 @@ echo "### RSA, P-384";  $R -Djdk.tls.namedGroups=secp384r1 io.github.andyleeas.w
 echo "### EC P-256";    $R io.github.andyleeas.wx.TlsTest "$T/ec.p12" $P ec "$T/wrong.p12"
 echo "### EC P-384";    $R -Djdk.tls.namedGroups=secp384r1 io.github.andyleeas.wx.TlsTest "$T/ec384.p12" $P ec384 "$T/wrong.p12"
 rm -rf "$T"
+echo "### 雷達格點解析 (RadarGridTest)"
+T2=$(mktemp -d)
+javac -encoding UTF-8 -nowarn -d "$T2" weather/src/main/java/io/github/andyleeas/wx/Grid.java tools/RadarGridTest.java
+java -Dfile.encoding=UTF-8 -cp "$T2" io.github.andyleeas.wx.RadarGridTest
+rm -rf "$T2"

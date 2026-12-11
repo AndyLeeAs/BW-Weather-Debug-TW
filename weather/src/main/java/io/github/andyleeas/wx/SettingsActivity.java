@@ -32,7 +32,7 @@ public final class SettingsActivity extends BaseActivity {
     }
 
     // 語言、系統列：存檔時才寫入 (同推播開關)
-    private boolean zhSel, hsSel, hnSel;
+    private boolean zhSel, hsSel, hnSel, radarSel, netSel;
 
     private static final String HELP_EN =
             "CWA API key\n"
@@ -45,7 +45,8 @@ public final class SettingsActivity extends BaseActivity {
             + "from the Open-Meteo CAMS model (US AQI).\n\n"
             + "Notifications\n"
             + "Only when something happens. No daily routine notifications.\n"
-            + "· Rain soon: radar extrapolation says rain will start at your location within 30–60 min. Radar is only checked "
+            + "· Rain soon: radar extrapolation says rain will start at your location within 30–60 min, or the CWA 1-hour rain "
+            + "forecast says at least 1 mm near you. Radar is only checked "
             + "every 10 min between 06–23, and only when the chance of rain for these 3 hours is ≥ 30% or rain is within 60 km; "
             + "no repeat within 90 min. Afternoon storms often form on the spot, so some can be missed.\n"
             + "· Big temperature change: tomorrow's high is ≥ 8°C lower than today's, tomorrow morning's low is ≥ 6°C lower, "
@@ -59,13 +60,16 @@ public final class SettingsActivity extends BaseActivity {
             + "· 7 days: % next to the drop is the chance of rain; the gray bar is this week's low to high, the white part is "
             + "that day's low to high, and the dot on today's bar is the current temperature.\n"
             + "· \"No rain within 1 hr · rain 59 km SW\": the nearest place on radar where it is raining (≥ 20 dBZ), and its direction.\n"
-            + "· Whiter radar means heavier rain. Dashed circles are 20 km and 60 km. Tap the map to replay.\n"
+            + "· \"Rain likely within 1 hr\": radar extrapolation sees nothing coming, but the CWA 1-hour rain forecast has at least 1 mm within 4 km of you.\n"
+            + "· Whiter radar means heavier rain. Dashed circles are 20 km and 60 km. Tap the map to replay. "
+            + "The animation is made of the radar images the app has already downloaded (one every 10 min). "
+            + "On Wi-Fi, missing frames of the last hour are filled in from CWA archives (about 2 MB each); on mobile data they are not.\n"
             + "· Tap the place name to change places, tap the update time to refresh.\n\n"
             + "Battery\n"
             + "Location uses cell / Wi-Fi and passive location only, never GPS, and only refreshes after moving 2 km. "
-            + "Background sync runs once an hour. With the radar section closed, only the last 2 frames are fetched for rain extrapolation.\n\n"
+            + "Background sync runs once an hour. A new radar image is about 320 KB and is only downloaded once per 10 minutes; the rain forecast near you is about 35 KB.\n\n"
             + "Data\n"
-            + "© Central Weather Administration   © Ministry of Environment   © Open-Meteo   © RainViewer   Maps and place names © OpenStreetMap © CARTO";
+            + "© Central Weather Administration   © Ministry of Environment   © Open-Meteo   Radar © CWA   Coastline Natural Earth   Place names (online lookup) © OpenStreetMap";
 
     private static final String HELP_ZH =
             "氣象署 API 金鑰\n"
@@ -75,7 +79,7 @@ public final class SettingsActivity extends BaseActivity {
             + "到 data.moenv.gov.tw 申請。有金鑰時，空品來自最近的國家空品測站；沒有時來自 Open-Meteo CAMS 模式 (美國 AQI)。\n\n"
             + "通知\n"
             + "只在有事時通知，沒有每天的例行通知。\n"
-            + "· 快要下雨：雷達外推預計 30–60 分鐘內你這裡會開始下雨。雷達只在 06–23 點每 10 分鐘看一次，"
+            + "· 快要下雨：雷達外推預計 30–60 分鐘內你這裡會開始下雨，或氣象署 1 小時降水預報說你附近至少 1 mm。雷達只在 06–23 點每 10 分鐘看一次，"
             + "而且要這 3 小時降雨機率 ≥ 30% 或 60 km 內有雨才看；90 分鐘內不重複。午後雷陣雨常是就地生成，可能漏掉。\n"
             + "· 氣溫大變化：明天高溫比今天低 ≥ 8°C、明天早上低溫低 ≥ 6°C，或明天高 ≥ 8°C。一天最多一次，07–21 點。\n"
             + "· 官方特報：你所在縣市有新的氣象署特報。每則只通知一次 (要氣象署金鑰)。\n\n"
@@ -85,12 +89,14 @@ public final class SettingsActivity extends BaseActivity {
             + "· 點四小格 (露點、陣風、空品、紫外線) 看 24 小時圖、細項和分級；細項頁往右滑返回。\n"
             + "· 7 天：雨滴旁的 % 是降雨機率；灰條是這週的最低到最高，白色那段是那天的低溫到高溫，今天那條上的點是現在的氣溫。\n"
             + "· 「1 小時內不會下雨 · 最近的雨在西南方 59 km」：雷達上離你最近、正在下雨 (≥ 20 dBZ) 的地方和方向。\n"
-            + "· 雷達越白雨越大。虛線圓是 20 km 和 60 km。點地圖重播。\n"
+            + "· 「1 小時內可能下雨」：雷達外推沒看到雨過來，但氣象署 1 小時降水預報說你 4 km 內至少 1 mm。\n"
+            + "· 雷達越白雨越大。虛線圓是 20 km 和 60 km。點地圖重播。"
+            + "動畫是 App 已經下載過的雷達圖 (10 分鐘一張) 接起來的；連 Wi-Fi 時會從氣象署的歷史資料補齊過去 1 小時缺的 (一張約 2 MB)，行動網路不補。\n"
             + "· 點地名換地點，點更新時間重新整理。\n\n"
             + "電力\n"
-            + "定位只用基地台／Wi-Fi 和被動定位，平常不開 GPS，移動 2 km 才更新。背景同步一小時一次。雷達那一段收起來時只抓最後 2 張做降雨外推。\n\n"
+            + "定位只用基地台／Wi-Fi 和被動定位，平常不開 GPS，移動 2 km 才更新。背景同步一小時一次。新的雷達圖一張約 320 KB，10 分鐘最多抓一次；你附近的降水預報約 35 KB。\n\n"
             + "資料\n"
-            + "© 中央氣象署   © 環境部   © Open-Meteo   © RainViewer   地圖和地名 © OpenStreetMap © CARTO";
+            + "© 中央氣象署   © 環境部   © Open-Meteo   雷達 © 中央氣象署   海岸線 Natural Earth   地名 (上網查時) © OpenStreetMap";
 
     @Override
     protected void onCreate(Bundle b) {
@@ -185,6 +191,8 @@ public final class SettingsActivity extends BaseActivity {
         zhSel = L.zh();
         hsSel = hideStatus();
         hnSel = hideNav();
+        radarSel = Prefs.bool("showRadar", true);
+        netSel = Towns.online();
         final TextView langV = valueRow(col, L.p("Language", "語言"), null);
         langV.setText(zhSel ? "繁體中文" : "English");
         ((View) langV.getParent()).setOnClickListener(new View.OnClickListener() {
@@ -199,6 +207,15 @@ public final class SettingsActivity extends BaseActivity {
             col.addView(divider());
             switchRow(col, L.p("Hide navigation bar", "隱藏導覽列"), 1);
         }
+        col.addView(divider());
+        switchRow(col, L.p("Show radar", "顯示雷達"), 2);
+        col.addView(divider());
+        switchRow(col, L.p("Online place search", "上網查地名"), 3);
+        TextView netSub = Ui.tv(this, 12, Ui.TER, Ui.regular);
+        netSub.setText(L.p("Off: place names come from the CWA station list in the app. On: also ask OpenStreetMap / Google for landmarks and addresses.",
+                "關：地名用 App 裡的氣象署測站清單，不上網。開：找不到時再問 OpenStreetMap／Google，可以搜地標、地址。"));
+        netSub.setPadding(0, 0, 0, Ui.dp(10));
+        col.addView(netSub);
 
         TextView save = Ui.tv(this, 16, Ui.BLACK, Ui.medium);
         save.setText(L.p("Save", "儲存"));
@@ -285,7 +302,7 @@ public final class SettingsActivity extends BaseActivity {
         return val;
     }
 
-    /** 黑白開關列 (0＝狀態列、1＝導覽列)。 */
+    /** 黑白開關列 (0＝狀態列、1＝導覽列、2＝雷達、3＝上網查地名)。 */
     private void switchRow(LinearLayout col, String title, final int which) {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
@@ -294,14 +311,17 @@ public final class SettingsActivity extends BaseActivity {
         final TextView name = Ui.tv(this, 16, Ui.WHITE, Ui.regular);
         name.setText(title);
         r.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        boolean on = which == 0 ? hsSel : hnSel;
+        boolean on = which == 0 ? hsSel : which == 1 ? hnSel : which == 2 ? radarSel : netSel;
         final BwSwitch sw = new BwSwitch(this, on);
         r.addView(sw);
         name.setTextColor(on ? Ui.WHITE : Ui.SEC);
         r.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 boolean n;
-                if (which == 0) n = hsSel = !hsSel; else n = hnSel = !hnSel;
+                if (which == 0) n = hsSel = !hsSel;
+                else if (which == 1) n = hnSel = !hnSel;
+                else if (which == 2) n = radarSel = !radarSel;
+                else n = netSel = !netSel;
                 sw.set(n, true);
                 name.setTextColor(n ? Ui.WHITE : Ui.SEC);
             }
@@ -346,6 +366,8 @@ public final class SettingsActivity extends BaseActivity {
         for (int i = 0; i < 3; i++) Prefs.put(TOGGLE_KEYS[i], on[i]);
         Prefs.put("hideStatus", hsSel);
         Prefs.put("hideNav", hnSel);
+        Prefs.put("showRadar", radarSel);
+        Prefs.put("netGeo", netSel);
         if (zhSel != L.zh()) {
             L.set(zhSel);
             Repo.langChanged();   // 主畫面 onResume 發現語言變了會整頁重建

@@ -39,7 +39,7 @@ final class Net {
     static X509TrustManager trustMgr;       // 系統＋extra_roots.pem；Tls (自己做的 TLS) 也用這個
     static SSLContext ctx;   // 連線測試 (Diag) 用
     static final String TAG = "wx";
-    static final String UA = "BWWeather/0.2 (Android 4.1+; github.com/AndyLeeAs/BW-Weather-Debug-TW)";
+    static final String UA = "BWWeather/0.3 (Android 4.1+; github.com/AndyLeeAs/BW-Weather-Debug-TW)";
 
     private Net() {}
 
@@ -166,7 +166,7 @@ final class Net {
      */
     private static final String[] PLAIN_OK = {
             "api.open-meteo.com", "air-quality-api.open-meteo.com", "geocoding-api.open-meteo.com",
-            "api.rainviewer.com", "tilecache.rainviewer.com", ".basemaps.cartocdn.com"};
+            "cwaopendata.s3.ap-northeast-1.amazonaws.com"};
     private static final java.util.HashSet<String> plainHosts = new java.util.HashSet<>();
 
     private static String plainHost(String url) {
@@ -208,26 +208,35 @@ final class Net {
      * 4.x 的順序：系統 TLS → 自己做的 Tls (加密，憑證和主機名稱都驗) → 只有 PLAIN_OK 名單才改走 http。
      * 5.0 以上只有系統 TLS，和 BS 一樣。
      */
-    static byte[] bytes(String url) throws IOException {
+    static byte[] bytes(String url) throws IOException { return bytes(url, null); }
+
+    /** 只抓第 a～b 個位元組 (含)。伺服器不認 Range 回整份時自己切。 */
+    static byte[] range(String url, long a, long b) throws IOException {
+        byte[] d = bytes(url, "bytes=" + a + "-" + b);
+        if (d.length > b - a + 1 && d.length > b) d = java.util.Arrays.copyOfRange(d, (int) a, (int) b + 1);
+        return d;
+    }
+
+    private static byte[] bytes(String url, String range) throws IOException {
         boolean old = Build.VERSION.SDK_INT < 20 && url.startsWith("https://");
-        if (!old) return fetch(url, ssl);
+        if (!old) return fetch(url, ssl, range);
         String h = plainHost(url), hostName = host(url);
         boolean viaTls, plain;
         synchronized (tlsHosts) { loadTlsHosts(); viaTls = tlsHosts.contains(hostName); }
         synchronized (plainHosts) { plain = h != null && plainHosts.contains(h); }
         if (viaTls) {
             try {
-                return Tls.get(url, trustMgr, UA);
+                return Tls.get(url, trustMgr, UA, range);
             } catch (IOException e) {
                 if (isHttp(e) || h == null) throw e;
                 Log.w(TAG, hostName + " (own TLS): " + e);
-                return fetch("http://" + url.substring(8), null);
+                return fetch("http://" + url.substring(8), null, range);
             }
         }
-        if (plain) return fetch("http://" + url.substring(8), null);
+        if (plain) return fetch("http://" + url.substring(8), null, range);
         IOException first;
         try {
-            return fetch(url, ssl);
+            return fetch(url, ssl, range);
         } catch (IOException e) {
             if (isHttp(e)) throw e;   // HTTP 錯誤碼不是 TLS 的問題
             Log.w(TAG, hostName + ": " + e);
@@ -235,7 +244,7 @@ final class Net {
         }
         if (trustMgr != null) {
             try {
-                byte[] r = Tls.get(url, trustMgr, UA);
+                byte[] r = Tls.get(url, trustMgr, UA, range);
                 addTlsHost(hostName);
                 Log.i(TAG, hostName + ": OK with own TLS (AES-GCM)");
                 return r;
@@ -248,7 +257,7 @@ final class Net {
         if (h == null) throw first;
         synchronized (plainHosts) { plainHosts.add(h); }
         Log.w(TAG, h + ": https failed on Android " + Build.VERSION.RELEASE + ", using http");
-        return fetch("http://" + url.substring(8), null);
+        return fetch("http://" + url.substring(8), null, range);
     }
 
     private static boolean isHttp(IOException e) {
@@ -272,11 +281,15 @@ final class Net {
         return s.length() > 240 ? s.substring(0, 240) + "…" : s;
     }
 
-    private static byte[] fetch(String url, SSLSocketFactory f) throws IOException {
+    private static byte[] fetch(String url, SSLSocketFactory f, String range) throws IOException {
         HttpURLConnection c = open(url, f);
+        if (range != null) {
+            c.setRequestProperty("Range", range);
+            c.setRequestProperty("Accept-Encoding", "identity");
+        }
         try {
             int code = c.getResponseCode();
-            if (code != 200) throw new IOException("HTTP " + code);
+            if (code != 200 && !(range != null && code == 206)) throw new IOException("HTTP " + code);
             InputStream in = c.getInputStream();
             ByteArrayOutputStream out = new ByteArrayOutputStream(16 * 1024);
             byte[] buf = new byte[8192];

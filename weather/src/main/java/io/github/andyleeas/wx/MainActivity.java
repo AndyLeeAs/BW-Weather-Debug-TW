@@ -110,6 +110,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         final String key;
         final Fold.Sign sign;
         final LinearLayout body;
+        View row;   // 標題列 (整段隱藏時用)
         boolean open;
         Runnable onChange;
 
@@ -255,6 +256,10 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         radarSrc = srcText(secRadar);
         radar = new RadarView(this);
         secRadar.add(radar);
+        if (!showRadar()) {   // 12-10 使用者：設定可以把整格雷達藏起來 (標題列也不要)
+            secRadar.row.setVisibility(View.GONE);
+            secRadar.body.setVisibility(View.GONE);
+        }
         secRadar.onChange = new Runnable() {
             @Override public void run() {
                 if (secRadar.open) { if (needRadar()) loadRadar(); else radar.play(); }
@@ -327,6 +332,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         body.setOrientation(LinearLayout.VERTICAL);
         col.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         final Sec s = new Sec(key, sign, body, open);
+        s.row = row;
         if (building != null) building.add(s);
         if (key != null) {
             row.setOnClickListener(new View.OnClickListener() {
@@ -937,11 +943,18 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
     }
 
     // ------------------------------------------------------------------ 雷達
+    /** 設定頁 Show radar (預設開)。關掉時整段不顯示，只在背景算「會不會下雨」(那幾句和通知照樣有)。 */
+    static boolean showRadar() { return Prefs.bool("showRadar", true); }
+
+    /** 要不要抓完整的雷達動畫：段落展開而且沒被設定藏起來。 */
+    private boolean radarFull() { return secRadar.open && showRadar(); }
+
     /** 位置變了或資料超過 10 分鐘才重抓；雷達收起時只看外推的新鮮度。 */
     private boolean needRadar() {
         double lat = Prefs.dbl("lat", Repo.DEF_LAT), lon = Prefs.dbl("lon", Repo.DEF_LON);
-        double la = secRadar.open ? radarLat : castLat, lo = secRadar.open ? radarLon : castLon;
-        long at = secRadar.open ? radarAt : castAt;
+        boolean full = radarFull();
+        double la = full ? radarLat : castLat, lo = full ? radarLon : castLon;
+        long at = full ? radarAt : castAt;
         boolean moved = Double.isNaN(la) || Geo.km(lat, lon, la, lo) > 2;
         return moved || System.currentTimeMillis() - at > 10 * 60 * 1000L;
     }
@@ -953,7 +966,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
     private void loadRadar() {
         if (radarLoading) return;
         radarLoading = true;
-        final boolean full = secRadar.open;
+        final boolean full = radarFull();
         final RadarView rv = radar;   // 載入途中換了頁：結果不貼到新的那頁
         final double lat = Prefs.dbl("lat", Repo.DEF_LAT), lon = Prefs.dbl("lon", Repo.DEF_LON);
         if (full) radar.setMessage(L.t("Loading…"));
@@ -965,7 +978,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
                 String err = null;
                 try {
                     f = Radar.load(lat, lon, full ? 7 : 2);
-                    Nowcaster.save(Radar.nowcast(f), lat, lon);
+                    Nowcaster.save(Radar.cast(f), lat, lon);
                     if (full) {
                         base = Radar.basemap(f);
                         fr = new Bitmap[f.e.length];
@@ -999,6 +1012,45 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
                         Repo.loadCachedAsync(); // 讓首屏的「會不會下雨」換成雷達外推結果
                         // 載入期間展開了雷達、或位置剛更新：補抓一次
                         if (needRadar()) loadRadar();
+                        else if (full && fx.t.length < 7) backfillRadar(rv, lat, lon);
+                    }
+                });
+            }
+        });
+    }
+
+    private boolean backfilling;
+
+    /**
+     * 手機裡累積的影格不到 1 小時 (剛裝、很久沒開)：Wi-Fi 時從氣象署的歷史格點補畫面那幾排 (一張約 2 MB)，
+     * 補好再換一次動畫。行動網路不補，動畫就只有手機裡有的那幾張。
+     */
+    private void backfillRadar(final RadarView rv, final double lat, final double lon) {
+        if (backfilling || !Radar.freeNet()) return;
+        backfilling = true;
+        radarIo.execute(new Runnable() {
+            @Override public void run() {
+                Bitmap base = null;
+                Bitmap[] fr = null;
+                Radar.Frames f = null;
+                try {
+                    if (Radar.backfill(lat, lon, 7, 6) > 0) {
+                        f = Radar.load(lat, lon, 7);
+                        base = Radar.basemap(f);
+                        fr = new Bitmap[f.e.length];
+                        for (int i = 0; i < fr.length; i++) fr[i] = Radar.alphaBitmap(f.e[i]);
+                    }
+                } catch (Throwable ignored) { }
+                final Bitmap fb = base;
+                final Bitmap[] ff = fr;
+                final Radar.Frames fx = f;
+                h.post(new Runnable() {
+                    @Override public void run() {
+                        backfilling = false;
+                        if (isFinishing() || fx == null || rv != radar || !radarFull()) return;
+                        if (Geo.km(lat, lon, radarLat, radarLon) > 2) return;
+                        radar.setFrames(fb, ff, fx.t, fx.kmPx);
+                        radar.play();
                     }
                 });
             }
@@ -1074,7 +1126,7 @@ public final class MainActivity extends BaseActivity implements Repo.Listener {
         p.hourly.setWx(w);
         p.daily.setWx(w);
         setFold(p.hourSrc, L.p("Temp ", "溫度 ") + w.hTempSrc + L.p("\nChance ", "\n降雨機率 ") + w.popSrc + L.p("\nRain ", "\n雨量 ") + w.hMmSrc);
-        setFold(p.radarSrc, "RainViewer · © OpenStreetMap © CARTO");
+        setFold(p.radarSrc, L.p("CWA radar · Natural Earth", "氣象署雷達 · Natural Earth"));
         setFold(p.dailySrc, w.dSrc);
         StringBuilder b = new StringBuilder();
         // EVO：更新失敗時把每個來源失敗的原因列在最上面 (4.1 連不上時要靠這個查)

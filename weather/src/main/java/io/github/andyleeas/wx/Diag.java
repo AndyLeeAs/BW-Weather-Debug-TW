@@ -27,7 +27,7 @@ final class Diag {
 
     static final String[] HOSTS = {
             "opendata.cwa.gov.tw", "api.open-meteo.com", "air-quality-api.open-meteo.com",
-            "data.moenv.gov.tw", "nominatim.openstreetmap.org", "api.rainviewer.com", "tilecache.rainviewer.com"};
+            "data.moenv.gov.tw", "nominatim.openstreetmap.org", "cwaopendata.s3.ap-northeast-1.amazonaws.com"};
 
     static String run() {
         StringBuilder b = new StringBuilder();

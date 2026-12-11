@@ -67,12 +67,15 @@ abstract class BaseActivity extends Activity {
         return r;
     }
 
-    private boolean createdZh;
+    private String createdSig;
+
+    /** 改了就要整頁重建的設定：語言、雷達要不要顯示。 */
+    private static String uiSig() { return (L.zh() ? "zh" : "en") + "|" + Prefs.bool("showRadar", true); }
 
     @Override
     protected void onCreate(android.os.Bundle b) {
         super.onCreate(b);
-        createdZh = L.zh();
+        createdSig = uiSig();
         hideBars();   // 在畫面出來之前就定好，不會先閃一下狀態列
     }
 
@@ -95,8 +98,8 @@ abstract class BaseActivity extends Activity {
     protected void onResume() {
         super.onResume();
         hideBars();
-        if (createdZh != L.zh()) {   // 設定頁換了語言：整頁用新語言重建
-            createdZh = L.zh();
+        if (!uiSig().equals(createdSig)) {   // 設定頁換了語言、雷達開關：整頁重建
+            createdSig = uiSig();
             recreate();
         }
     }

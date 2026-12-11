@@ -45,7 +45,8 @@ final class Jobs {
         if (h < 6 || h >= 23) return false; // 深夜不追蹤、不推播
         if (!Float.isNaN(w.popNow) && w.popNow >= 30) return true;
         if (!Float.isNaN(w.mm3h) && w.mm3h >= 0.5f) return true;
-        return w.ncValid() && (w.nc.echoNear || w.nc.now || w.nc.startMin > 0);
+        return w.ncValid() && (w.nc.echoNear || w.nc.now || w.nc.startMin > 0
+                || (!Float.isNaN(w.nc.qpf) && w.nc.qpf >= 0.5f));
     }
 
     /** JobScheduler 版 (Android 5.0+)，內容同 BS。 */

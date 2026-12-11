@@ -36,13 +36,17 @@ final class Alerts {
         Radar.Nowcast nc = w.nc;
         int h = Fmt.hour(Fmt.nowSec());
         if (h < 6 || h >= 23) return;
-        if (nc.now || nc.startMin < 10 || nc.startMin > 60) return;
+        boolean byQpf = w.qpfRain();   // 外推沒說，但氣象署 1 小時降水預報說會下
+        if (nc.now || (!byQpf && (nc.startMin < 10 || nc.startMin > 60))) return;
         long now = System.currentTimeMillis();
         if (now - Prefs.lng("nRain") < 90 * 60 * 1000L) return;
         Prefs.put("nRain", now);
-        String tag = Fmt.rainTag(nc.mmh);
-        String title = L.p("Rain in " + nc.startMin + " min", nc.startMin + " 分鐘後下雨");
-        String body = (tag.length() > 0 ? tag + L.p(" · about ", " · 約 ") + Fmt.one(nc.mmh) + " mm/h" : L.p("Radar ", "雷達 ") + Fmt.hm(nc.base));
+        float mm = byQpf ? nc.qpf : nc.mmh;
+        String tag = Fmt.rainTag(mm);
+        String title = byQpf ? L.p("Rain likely within 1 hr", "1 小時內可能下雨")
+                : L.p("Rain in " + nc.startMin + " min", nc.startMin + " 分鐘後下雨");
+        String body = byQpf ? (tag.length() > 0 ? tag + " · " : "") + L.p("about " + Fmt.one(mm) + " mm in the next hour", "未來 1 小時約 " + Fmt.one(mm) + " mm")
+                : (tag.length() > 0 ? tag + L.p(" · about ", " · 約 ") + Fmt.one(nc.mmh) + " mm/h" : L.p("Radar ", "雷達 ") + Fmt.hm(nc.base));
         show(c, ID_RAIN, title, body);
     }
 

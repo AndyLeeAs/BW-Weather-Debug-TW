@@ -419,14 +419,21 @@ public final class PlaceActivity extends BaseActivity {
         final int my = ++seq;
         io.execute(new Runnable() {
             @Override public void run() {
-                ArrayList<P> out = nominatim(s);
-                if (out.isEmpty()) out = openMeteo(s);
+                // 12-10：先找離線的鄉鎮／測站 (Towns)，找不到而且設定開了「上網查地名」才問 Nominatim／Open-Meteo
+                ArrayList<P> out = Towns.search(s);
+                if (out.isEmpty() && Towns.online()) out = nominatim(s);
+                if (out.isEmpty() && Towns.online()) out = openMeteo(s);
                 final ArrayList<P> f = out;
+                final String none = !out.isEmpty() ? "" : Towns.online() ? L.t("Nothing found")
+                        : !Towns.ready() ? L.p("Place search needs a CWA API key, or turn on Online place search in Settings",
+                                "地點搜尋要有氣象署金鑰，或在設定打開「上網查地名」")
+                        : L.p("Nothing found. Turn on Online place search in Settings to search landmarks",
+                                "找不到。要搜尋地標可以在設定打開「上網查地名」");
                 h.post(new Runnable() {
                     @Override public void run() {
                         if (my != seq || isFinishing()) return;
                         results.removeAllViews();
-                        hint.setText(f.isEmpty() ? L.t("Nothing found") : "");
+                        hint.setText(none);
                         for (P p : f) addPlace(results, p, false, null);
                     }
                 });

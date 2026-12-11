@@ -285,11 +285,14 @@ final class Repo {
         return true;
     }
 
-    /** 地名（沒有氣象署鄉鎮名稱時顯示）：系統 Geocoder → OSM Nominatim，移動 2 km 以上才重查。 */
+    /**
+     * 地名（沒有氣象署鄉鎮名稱時顯示），移動 2 km 以上才重查。
+     * 12-10 起先用離線的 `Towns` (氣象署測站清單的鄉鎮)；設定頁「上網查地名」打開 (預設關) 才再試系統 Geocoder → OSM Nominatim。
+     */
     private static void syncName(double lat, double lon) {
         if (Prefs.str("geoName") != null && Geo.km(lat, lon, Prefs.dbl("geoLat", 0), Prefs.dbl("geoLon", 0)) < 2) return;
-        String name = null;
-        try {
+        String name = Towns.nameAt(lat, lon);
+        if (name == null && Towns.online()) try {
             if (Geocoder.isPresent()) {
                 List<Address> l = new Geocoder(App.ctx, Locale.TRADITIONAL_CHINESE).getFromLocation(lat, lon, 1);
                 if (l != null && !l.isEmpty()) {
@@ -300,7 +303,7 @@ final class Repo {
             }
         } catch (Exception ignored) {
         }
-        if (name == null) {
+        if (name == null && Towns.online()) {
             try {
                 String url = String.format(Locale.US, "https://nominatim.openstreetmap.org/reverse?format=jsonv2"
                         + "&lat=%.4f&lon=%.4f&zoom=14&accept-language=zh-TW", lat, lon);
@@ -717,6 +720,7 @@ final class Repo {
             nc.nearKm = Prefs.flt("ncNear");
             nc.nearDir = Prefs.flt("ncDir");
             nc.echoNear = Prefs.bool("ncEcho", false);
+            nc.qpf = Prefs.flt("ncQpf");
             w.nc = nc;
         }
 
@@ -727,7 +731,7 @@ final class Repo {
         w.sources.add(L.p("Chance   ", "降雨機率   ") + w.popSrc);
         w.sources.add("mm/h   " + w.hMmSrc);
         w.sources.add(L.p("Week   ", "一週   ") + w.dSrc);
-        w.sources.add(L.p("Radar   ", "雷達   ") + "RainViewer");
+        w.sources.add(L.p("Radar   ", "雷達   ") + L.p("CWA", "中央氣象署"));
         if (w.aqiSrc.length() > 0) w.sources.add(L.p("AQI   ", "空品   ") + w.aqiSrc);
         if (w.uvSrc.length() > 0) w.sources.add(L.p("UV   ", "紫外線   ") + w.uvSrc);
         if (w.warnChecked) w.sources.add(L.p("Alerts   CWA", "特報   氣象署"));
@@ -963,7 +967,7 @@ final class Repo {
         save(name, b.toString());
     }
 
-    private static ArrayList<Cwa.Station> readStations(String name) {
+    static ArrayList<Cwa.Station> readStations(String name) {
         ArrayList<Cwa.Station> out = new ArrayList<>();
         try {
             for (String line : read(name).split("\n")) {

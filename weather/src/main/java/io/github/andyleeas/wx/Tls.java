@@ -76,6 +76,11 @@ final class Tls {
 
     /** 抓一個網址 (https)。非 200 丟 IOException("HTTP nnn")，和 Net.fetch 一樣；會跟著最多 3 次 https 轉址。 */
     static byte[] get(String url, X509TrustManager tm, String ua) throws IOException {
+        return get(url, tm, ua, null);
+    }
+
+    /** range 不是 null 時帶 "Range: bytes=…" (不要 gzip)，回 206 也算成功 (雷達格點只抓需要的列)。 */
+    static byte[] get(String url, X509TrustManager tm, String ua, String range) throws IOException {
         for (int hop = 0; hop < 4; hop++) {
             URL u = new URL(url);
             if (!"https".equals(u.getProtocol())) throw new IOException("Tls: not https");
@@ -83,7 +88,8 @@ final class Tls {
             int port = u.getPort() < 0 ? 443 : u.getPort();
             String path = u.getFile().length() == 0 ? "/" : u.getFile();
             byte[] req = ("GET " + path + " HTTP/1.1\r\nHost: " + host + (port == 443 ? "" : ":" + port)
-                    + "\r\nUser-Agent: " + ua + "\r\nAccept: */*\r\nAccept-Encoding: gzip\r\n\r\n").getBytes("ISO-8859-1");
+                    + "\r\nUser-Agent: " + ua + "\r\nAccept: */*\r\n"
+                    + (range == null ? "Accept-Encoding: gzip\r\n" : "Range: " + range + "\r\nAccept-Encoding: identity\r\n") + "\r\n").getBytes("ISO-8859-1");
             String key = host + ":" + port + "#" + System.identityHashCode(tm);
             Live x = take(key);
             boolean reused = x != null, kept = false;
@@ -110,7 +116,7 @@ final class Tls {
                     url = new URL(u, r.location).toString();
                     continue;
                 }
-                if (r.code != 200) throw new IOException("HTTP " + r.code);
+                if (r.code != 200 && !(range != null && r.code == 206)) throw new IOException("HTTP " + r.code);
                 return r.body;
             } finally {
                 if (!kept) x.close();
